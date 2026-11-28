@@ -100,6 +100,7 @@ def build_public_incident_query(
     district: str | None = None,
     scenario: Scenario | None = None,
     bbox: str | None = None,
+    limit: int = 200,
 ) -> tuple[sql.Composed, dict]:
     """The exact public-map query and parameters (also used by scripts/explain_queries.py)."""
     clauses: list[sql.Composable] = [sql.SQL(_INCIDENT_SELECT)]
@@ -118,7 +119,8 @@ def build_public_incident_query(
             sql.SQL(" AND i.geom && ST_MakeEnvelope(%(x1)s, %(y1)s, %(x2)s, %(y2)s, 4326)::geography")
         )
         params.update(x1=min_lon, y1=min_lat, x2=max_lon, y2=max_lat)
-    clauses.append(sql.SQL(" ORDER BY i.verified_at DESC NULLS LAST LIMIT 1000"))
+    clauses.append(sql.SQL(" ORDER BY i.verified_at DESC NULLS LAST LIMIT %(limit)s"))
+    params["limit"] = limit
     return sql.Composed(clauses), params
 
 
@@ -127,8 +129,9 @@ def list_public_incidents(
     district: Annotated[str | None, Query(max_length=100)] = None,
     scenario: Scenario | None = None,
     bbox: Annotated[str | None, Query(description="min_lon,min_lat,max_lon,max_lat")] = None,
+    limit: Annotated[int, Query(ge=1, le=1000, description="Max incidents to return")] = 200,
 ):
-    query, params = build_public_incident_query(district, scenario, bbox)
+    query, params = build_public_incident_query(district, scenario, bbox, limit=limit)
     with db.read_only() as conn:
         return conn.execute(query, params).fetchall()
 

@@ -128,6 +128,26 @@ def test_public_shelters_uses_read_only_mode(client, monkeypatch):
     assert not transaction_called, "GET /api/v1/public/shelters must not use db.transaction()"
 
 
+def test_public_incidents_limit_parameter_and_bounds(client, make):
+    """The public incidents endpoint supports a limit query parameter with bounds 1..1000."""
+    staff = make.staff()
+    for _ in range(5):
+        make.incident(
+            status="VERIFIED", verified_priority="HIGH", verified_by=staff["user_id"],
+            verified_at="2026-10-24T12:00:00Z", district="Surat", scenario="CYCLONE",
+        )
+    res_default = client.get("/api/v1/public/incidents?district=Surat")
+    assert res_default.status_code == 200
+
+    res_limited = client.get("/api/v1/public/incidents?district=Surat&limit=2")
+    assert res_limited.status_code == 200
+    assert len(res_limited.json()) == 2
+
+    assert client.get("/api/v1/public/incidents?limit=0").status_code == 422
+    assert client.get("/api/v1/public/incidents?limit=1001").status_code == 422
+
+
+
 
 def test_public_safety_content_filters_by_scenario_and_rejects_unknown(client, sql):
     import uuid
