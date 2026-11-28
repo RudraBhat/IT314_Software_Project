@@ -74,12 +74,15 @@ Use a clean machine and dummy values. Write down every step that did not work as
 
 ## 2. Rollback tags
 
-Every release candidate is tagged `vMAJOR.MINOR.PATCH-rcN` and the final release `vMAJOR.MINOR.PATCH`.
+Every release candidate is tagged `vMAJOR.MINOR.PATCH-rcN` and the final release `vMAJOR.MINOR.PATCH`, both by
+hand (section 4). Separately, [release.yml](../../.github/workflows/release.yml) gives every merge to `main` the next
+patch version (`v0.0.1`, `v0.0.2`, …). Those automatic versions do not start `cd.yml`, so no image carries their name:
+to roll back to one, use the `sha-<short>` images, which exist only for the components a merge changed.
 
 | Event | Images published by `cd.yml` | Deploys? |
 |---|---|---|
 | Push to `main` | `latest` and `sha-<short>` for each changed component (code reaches `main` only through a pull request whose Quality Gate passed) | Yes: staging first (deploy, wait for the commit, smoke test); production Render deploys only if smoke passed; Vercel and AI triage by their hooks |
-| Push of a tag `vX.Y.Z` or `vX.Y.Z-rcN` | `vX.Y.Z[-rcN]` and `sha-<short>` for **all three** images (backend, frontend, AI workers); `latest` is not moved | No: the release is deployed on purpose (section 4) |
+| Push of a tag `vX.Y.Z` or `vX.Y.Z-rcN` by hand | `vX.Y.Z[-rcN]` and `sha-<short>` for **all three** images (backend, frontend, AI workers); `latest` is not moved | No: the release is deployed on purpose (section 4) |
 
 So every release and every merge has an image that can be redeployed by name.
 
@@ -135,6 +138,6 @@ Record the problems found in the defect list that Dhruv triages (S3-17).
 
 1. Merge freeze announced; only P0 fixes (as approved in S3-17) merge afterwards.
 2. CI green on the release pull requests (the `main` ruleset requires the Quality Gate check) and the release tag points at a commit on `main` (CD refuses other tags); pip-audit, npm audit and Trivy now fail CI on high or critical findings, so review any ignored or accepted findings, update the findings log and fill in the "Freeze evidence" table in [security-review.md](../quality/security-review.md).
-3. Create the release tag (maintainer action, not automated): `git tag -a vX.Y.Z-rc1 -m "Release candidate 1"` then `git push origin vX.Y.Z-rc1`.
+3. Create the release tag (maintainer action; only the automatic patch versions are created by `release.yml`): `git tag -a vX.Y.Z-rc1 -m "Release candidate 1"` then `git push origin vX.Y.Z-rc1`.
 4. The tag push makes `cd.yml` build all three images from the tagged commit and publish them as `vX.Y.Z-rc1`. When the run is green, deploy that build: in Render set `it314-software-project-backend1` (and staging `drch-backend-latest`) to `…/drch_backend:vX.Y.Z-rc1` and `drch-ai-triage` to `…/drch_ai_workers:vX.Y.Z-rc1` and redeploy; deploy the tagged commit on Vercel. Then run `scripts/smoke.py` and confirm `/api/v1/health` reports the tagged commit's `GIT_SHA`.
 5. If smoke fails, roll back per section 2 and log the cause.

@@ -317,23 +317,23 @@ Every environment variable is documented in [docs/architecture/env-variables.md]
 
 ## Versions and releases
 
-ResQ follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`). Until 1.0.0 there are no release tags: every merge to `main` is deployed to staging, smoke-tested, then deployed to production.
+ResQ follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`). Versions are automatic: the [Release workflow](.github/workflows/release.yml) gives every merge to `main` the next patch version and publishes it on GitHub Releases with notes generated from the merged pull requests. Every merge to `main` is still deployed to staging, smoke-tested, then deployed to production.
 
-| Version | What it is | Date |
+| Version | What it is | How it is created |
 |---|---|---|
-| Sprints 1–3 | Core loop, response and AI, then hardening; continuous delivery from `main`, untagged | Sep – Nov 2026 |
-| `v1.0.0-rc1` | Release candidate: final staging check of the release build | before 30 Nov 2026 (planned) |
-| **`v1.0.0`** | **First production release** | **30 Nov 2026 (planned)** |
-| `v1.0.x` | Bug and security fixes only | after 1.0.0, as needed |
-| `v1.x.0` | New features that keep existing API contracts and data | after 1.0.0 |
+| `v0.0.1` | First release | Automatically, when the release workflow reaches `main` |
+| `v0.0.2`, `v0.0.3`, … | Each later merge during development | Automatically |
+| `v1.0.0-rc1` | Release candidate: final staging check of the release build | By hand, before 30 Nov 2026 (planned) |
+| **`v1.0.0`** | **The finished project, first production release** | **By hand, 30 Nov 2026 (planned)** |
+| `v1.0.1`, `v1.0.2`, … | Each merge after 1.0.0 | Automatically |
 
-How a release is cut:
+Automatic versions mark history only: they build no version-tagged images. How a release candidate or `v1.0.0` is cut:
 1. Freeze `main`. CI and the staging smoke test must be green.
-2. Tag the commit, for example `git tag v1.0.0 && git push origin v1.0.0`.
-3. The CD workflow builds every image from that exact commit and publishes it to GHCR under the version tag. Tag builds do not deploy and do not move `latest`.
-4. Point the Render services at the version tag, and write the release notes on GitHub Releases.
+2. Tag the commit by hand, for example `git tag -a v1.0.0 -m "Release 1.0.0"`, then `git push origin v1.0.0`.
+3. The CD workflow builds every image from that exact commit and publishes it to GHCR under the version tag. Tag builds do not deploy and do not move `latest`. The Release workflow publishes the release notes.
+4. Point the Render services at the version tag.
 
-Rollback means redeploying the previous version tag. The step-by-step process is in [docs/operations/release-runbook.md](docs/operations/release-runbook.md).
+Rollback means redeploying an earlier hand-tagged version or a `sha-` image. The step-by-step process is in [docs/operations/release-runbook.md](docs/operations/release-runbook.md).
 
 ---
 
