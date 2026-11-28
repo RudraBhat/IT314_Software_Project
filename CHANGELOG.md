@@ -12,7 +12,7 @@ releases. Each section lists what was true when it was merged; a later section s
 
 | Section | Tag or commit | Merged up to | Planned dates | Summary |
 |---|---|---|---|---|
-| Unreleased | `d1387fd` | 21 Nov 2026 | Not applicable | Administration, shelters, session security, shared interface |
+| Unreleased | `973de3a` | 28 Nov 2026 | Not applicable | Administration, shelters, session and ingestion security, shared interface |
 | Sprint 3 | `sprint-3` (`d813b73`) | 15 Nov 2026 | 3 to 12 Nov 2026 | Hardening, citizen account features, delivery pipeline |
 | Sprint 2 | `sprint-2` (`7ca100a`) | 6 Nov 2026 | 29 Oct to 2 Nov 2026 | Field response, ingestion, donations, first text analysis |
 | Sprint 1 | `sprint-1` (`40690d6`) | 31 Oct 2026 | 24 to 28 Oct 2026 | Foundation and core loop |
@@ -22,7 +22,7 @@ and neighbouring sprints overlapped, so a sprint section can include work planne
 
 ## [Unreleased]
 
-Merged after the Sprint 3 milestone, 16 to 21 November 2026.
+Merged after the Sprint 3 milestone, 16 to 28 November 2026.
 
 ### Added
 
@@ -38,6 +38,7 @@ Merged after the Sprint 3 milestone, 16 to 21 November 2026.
   are shown to dispatchers.
 - **Field teams:** guided steps from acknowledgement through en route, on scene and completion.
 - **AI:** live signals connected to the disaster classifier; class balancing and multilabel metrics in training.
+- **Testing:** 50 multilingual adversarial posts run against ingestion and triage, with a results document.
 - **Documentation:** class and sequence diagrams, a security policy and a code of conduct.
 
 ### Changed
@@ -64,10 +65,14 @@ Merged after the Sprint 3 milestone, 16 to 21 November 2026.
 - The SOS action no longer sends a made-up location.
 - Earthquake is treated as out of scope everywhere.
 - Navigation, sign-in redirect, notification bell and emergency banner layout defects.
+- Text that uses `<` but is not markup is no longer removed from ingested signals.
 
 ### Security
 
 - Hardened Google sign-in for staff.
+- Ingested signal text is cleaned of encoded tags and invisible characters, including attempts that combine them to
+  get tags or links past the filters.
+- Container images install current Debian security fixes, with a build setting to refresh a stale cache.
 
 ## Sprint 3: hardening (milestone 15 November 2026)
 
