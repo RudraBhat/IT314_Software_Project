@@ -99,6 +99,36 @@ def test_public_safety_content_lists_only_published_guidance(client, sql):
     assert not {"author_id", "approved_by", "published_by", "author_name", "approver_name"} & set(item)
 
 
+def test_public_shelters_uses_read_only_mode(client, monkeypatch):
+    """Public shelters must use read_only autocommit mode, not transaction."""
+    from app import db
+
+    transaction_called = False
+    read_only_called = False
+
+    orig_transaction = db.transaction
+    orig_read_only = db.read_only
+
+    def spy_transaction():
+        nonlocal transaction_called
+        transaction_called = True
+        return orig_transaction()
+
+    def spy_read_only():
+        nonlocal read_only_called
+        read_only_called = True
+        return orig_read_only()
+
+    monkeypatch.setattr(db, "transaction", spy_transaction)
+    monkeypatch.setattr(db, "read_only", spy_read_only)
+
+    res = client.get("/api/v1/public/shelters")
+    assert res.status_code == 200
+    assert read_only_called, "GET /api/v1/public/shelters must use db.read_only()"
+    assert not transaction_called, "GET /api/v1/public/shelters must not use db.transaction()"
+
+
+
 def test_public_safety_content_filters_by_scenario_and_rejects_unknown(client, sql):
     import uuid
 

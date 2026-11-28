@@ -166,7 +166,7 @@ class PublicShelter(BaseModel):
 @router.get("/shelters", response_model=list[PublicShelter], summary="Open relief shelters and medical posts")
 def list_public_shelters():
     """Shelters that are open or full; closed ones are hidden. Coordinates are rounded to 4 decimals."""
-    with db.transaction() as conn:
+    with db.read_only() as conn:
         rows = conn.execute(
             """
             SELECT shelter_id::text AS id, name, type, round(latitude::numeric, 4)::float AS lat,
