@@ -1,0 +1,79 @@
+name: Release
+
+# Every merge to main gets the next patch version: v0.0.1 first, then v0.0.2 and so on, published on GitHub Releases
+# with notes generated from the merged pull requests. A bigger step, such as the finished project's v1.0.0, is tagged
+# by hand (docs/operations/release-runbook.md section 4); this workflow publishes its notes, and later merges
+# continue from it (v1.0.1). Tags created here use GITHUB_TOKEN, so they do not start cd.yml.
+
+on:
+  push:
+    branches: [ "main" ]
+    tags: [ "v*.*.*" ]
+
+# One queue per ref, so a merge to main never cancels the run for a tag pushed by hand.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Tag and publish the release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository (full history and tags)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version='^v[0-9]+\.[0-9]+\.[0-9]+$'
+
+          # A tag pushed by hand: publish its release notes.
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            tag="$GITHUB_REF_NAME"
+            if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?$ ]]; then
+              echo "::error::Tag $tag is not vX.Y.Z or vX.Y.Z-rcN."
+              exit 1
+            fi
+            if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+              echo "::error::Tag $tag is not on main."
+              exit 1
+            fi
+            flags=()
+            if [[ "$tag" == *-rc* ]]; then flags+=(--prerelease); fi
+            gh release create "$tag" --verify-tag --title "$tag" --generate-notes "${flags[@]}"
+            exit 0
+          fi
+
+          # A merge to main: create the next patch version.
+          released=$(git tag --points-at "$GITHUB_SHA" | grep -E "$version" || true)
+          if [ -n "$released" ]; then
+            echo "This commit is already released as: $released"
+            exit 0
+          fi
+          latest=$(git tag --list 'v*' --sort=-v:refname | grep -E "$version" | head -n 1 || true)
+          notes=()
+          if [ -z "$latest" ]; then
+            next="v0.0.1"
+          else
+            # A re-run of an older commit must not receive a newer version.
+            if git merge-base --is-ancestor "$GITHUB_SHA" "$latest"; then
+              echo "$latest already includes this commit."
+              exit 0
+            fi
+            IFS=. read -r major minor patch <<< "${latest#v}"
+            next="v$major.$minor.$((patch + 1))"
+            notes+=(--notes-start-tag "$latest")
+          fi
+          echo "Releasing $next"
+          gh release create "$next" --target "$GITHUB_SHA" --title "$next" --generate-notes "${notes[@]}"
