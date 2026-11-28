@@ -204,3 +204,121 @@ def test_agency_message_ack_is_attributed(client, make):
     bad = client.post(f"{BASE}/incidents/{inc['incident_id']}/agency-messages", headers=staff["headers"],
                       json={"recipient_agency_ids": [str(inactive["agency_id"])], "subject": "x" * 5, "body": "y" * 5})
     assert bad.status_code == 422
+
+
+# --------------------------------------------------------------- failure, progress and escalation
+
+
+def _order(client, make, quantity=2):
+    staff = make.staff("DISPATCH", "SUPERVISOR")
+    incident = _verified(make)
+    agency, supply = make.agency(), make.resource(quantity=5, type_="SUPPLY")
+    created = _dispatch(client, staff, incident, agency, [(supply, quantity)])
+    assert created.status_code == 201, created.text
+    return staff, incident, supply, created.json()["dispatch_id"]
+
+
+def _post(client, staff, dispatch_id, route, **body):
+    return client.post(f"{BASE}/dispatches/{dispatch_id}/{route}", headers=staff["headers"], json=body)
+
+
+def _acknowledge(client, staff, dispatch_id):
+    r = _post(client, staff, dispatch_id, "acknowledgement", acknowledged_by="Station officer", channel="PHONE")
+    assert r.status_code == 200, r.text
+
+
+def _progress(client, staff, dispatch_id, event):
+    r = _post(client, staff, dispatch_id, "progress", event=event, reported_by="Team lead", channel="RADIO")
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _available(sql, supply):
+    return sql.execute("SELECT quantity_available FROM resources WHERE resource_id = %s",
+                       (supply["resource_id"],)).fetchone()["quantity_available"]
+
+
+def _actions(sql, entity_id):
+    rows = sql.execute("SELECT action FROM audit_logs WHERE entity_id = %s ORDER BY audit_id", (entity_id,))
+    return [r["action"] for r in rows.fetchall()]
+
+
+@pytest.mark.parametrize("en_route", [False, True])
+def test_a_failed_dispatch_releases_its_resources_and_is_audited(client, make, sql, en_route):
+    staff, _, supply, dispatch_id = _order(client, make)
+    _acknowledge(client, staff, dispatch_id)
+    if en_route:
+        _progress(client, staff, dispatch_id, "EN_ROUTE")
+    assert _available(sql, supply) == 3
+
+    r = _post(client, staff, dispatch_id, "failure", reason="Boat engine failed on the way")
+
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "FAILED"
+    assert _available(sql, supply) == 5
+    entry = sql.execute(
+        "SELECT actor_id, rationale, before_state, after_state FROM audit_logs "
+        "WHERE entity_id = %s AND action = 'DISPATCH_FAILED'", (dispatch_id,)).fetchone()
+    assert (entry["actor_id"], entry["rationale"]) == (staff["user_id"], "Boat engine failed on the way")
+    assert entry["before_state"] == {"status": "DISPATCHED" if en_route else "ACKNOWLEDGED"}
+    assert entry["after_state"] == {"status": "FAILED"}
+    progress = sql.execute("SELECT note, recorded_by FROM dispatch_progress "
+                           "WHERE dispatch_id = %s AND status = 'FAILED'", (dispatch_id,)).fetchone()
+    assert (progress["note"], progress["recorded_by"]) == ("Boat engine failed on the way", staff["user_id"])
+
+
+def test_a_finished_dispatch_cannot_fail_and_the_attempt_is_kept(client, make, sql):
+    staff, _, supply, dispatch_id = _order(client, make)
+    _acknowledge(client, staff, dispatch_id)
+    assert _post(client, staff, dispatch_id, "failure", reason="Road washed away").status_code == 200
+
+    again = _post(client, staff, dispatch_id, "failure", reason="Reported a second time")
+
+    assert again.status_code == 409 and again.json()["error"]["code"] == "DISPATCH_STATE_CONFLICT"
+    assert _actions(sql, dispatch_id).count("DISPATCH_FAILURE_CONFLICT") == 1
+    assert _available(sql, supply) == 5
+
+
+@pytest.mark.parametrize("event", ["ON_SCENE", "UPDATE"])
+def test_only_en_route_moves_an_acknowledged_dispatch_forward(client, make, sql, event):
+    staff, incident, _, dispatch_id = _order(client, make)
+    _acknowledge(client, staff, dispatch_id)
+
+    assert _progress(client, staff, dispatch_id, event)["status"] == "ACKNOWLEDGED"
+
+    assert _actions(sql, dispatch_id)[-1] == f"DISPATCH_PROGRESS_{event}"
+    status = sql.execute("SELECT status FROM incidents WHERE incident_id = %s",
+                         (incident["incident_id"],)).fetchone()["status"]
+    assert status == "VERIFIED"
+
+
+def test_a_repeated_en_route_report_is_only_logged(client, make, sql):
+    staff, _, _, dispatch_id = _order(client, make)
+    _acknowledge(client, staff, dispatch_id)
+    _progress(client, staff, dispatch_id, "EN_ROUTE")
+
+    assert _progress(client, staff, dispatch_id, "EN_ROUTE")["status"] == "DISPATCHED"
+
+    actions = _actions(sql, dispatch_id)
+    assert actions.count("DISPATCH_EN_ROUTE") == 1
+    assert actions[-1] == "DISPATCH_PROGRESS_EN_ROUTE"
+
+
+def test_escalation_notifies_every_supervisor_once_and_is_audited(client, make, sql):
+    staff, _, _, dispatch_id = _order(client, make)
+
+    r = _post(client, staff, dispatch_id, "escalation", reason="No answer from the agency")
+
+    assert r.status_code == 200, r.text
+    counts = sql.execute(
+        "SELECT (SELECT COUNT(*) FROM notifications WHERE related_id = %(id)s "
+        "        AND event_code = 'DISPATCH_ESCALATED') AS sent, "
+        "       (SELECT COUNT(*) FROM staff_permissions p JOIN users u USING (user_id) "
+        "        JOIN roles r USING (role_id) WHERE p.permission = 'SUPERVISOR' "
+        "        AND u.status = 'ACTIVE' AND r.code = 'DISASTER_MGMT') AS supervisors",
+        {"id": dispatch_id}).fetchone()
+    assert counts["sent"] == counts["supervisors"] >= 1
+    entry = sql.execute("SELECT actor_id, rationale, after_state FROM audit_logs "
+                        "WHERE entity_id = %s AND action = 'DISPATCH_ESCALATED'", (dispatch_id,)).fetchone()
+    assert (entry["actor_id"], entry["rationale"]) == (staff["user_id"], "No answer from the agency")
+    assert entry["after_state"] == {"status": "REQUESTED"}
