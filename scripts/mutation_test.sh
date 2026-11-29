@@ -2,7 +2,8 @@
 # Run mutation testing on the backend (scope in backend/setup.cfg).
 #
 # mutmut needs os.fork, so run this on Linux, macOS, WSL or in a container. It needs the backend
-# requirements, mutmut, and a disposable PostGIS database whose user may create databases:
+# requirements, mutmut, and a disposable PostGIS database that already exists, whose name ends in
+# _test and whose user may create databases:
 #
 #   pip install -r backend/requirements.txt -r backend/requirements-dev.txt mutmut==3.8.1
 #   TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/drch_mutation_test \

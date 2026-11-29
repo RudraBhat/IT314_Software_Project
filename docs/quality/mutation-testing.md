@@ -47,7 +47,7 @@ In an initial trial, parallel mutation workers shared a single PostGIS database.
 We introduced per-session database cloning in `backend/tests/conftest.py`:
 - A template database is prepared and seeded once.
 - Each worker process acquires an exclusive file lock (`fcntl.flock`) on a slot ID and creates an isolated copy of the template database (`CREATE DATABASE ... TEMPLATE ...`).
-- When the worker session terminates, its cloned database is dropped.
+- A slot's copy is dropped and re-created at the start of the next session that claims the same slot. Nothing drops it when a session ends, so after a run the `<name>_slotN_test` databases stay on the server until you drop them or run again.
 
 **Control Verification**:
 - An unmutated control of **12 parallel runs (12,972 total test executions)** executed with **0 failures**, confirming that mutant kills are strictly attributable to test assertions and not concurrency noise.
@@ -112,13 +112,14 @@ An in-depth review of the remaining 581 surviving mutants categorizes them into 
 ## 6. Test Suite Additions Summary
 
 The following test suites were added or expanded to raise the mutation score from 64.2% to 84.7%:
-- `backend/tests/test_csv_export.py`: Validates sanitization formulas, injection prevention (`=`, `+`, `-`, `@`), and column formatting.
-- `backend/tests/test_matching_scores.py`: Validates geospatial and keyword scoring weights, proximity thresholds, and decay functions in signal matching.
-- `backend/tests/test_ratelimit.py`: Validates IP/user sliding window boundary conditions, bucket refills, and Redis fallback behaviors.
-- `backend/tests/test_resources.py`: Asserts strict `SELECT ... FOR UPDATE` row locking, over-allocation prevention, and status guards.
-- `backend/tests/test_security_primitives.py`: Tests password hash parameters, entropy requirements, and bearer token structure.
-- `backend/tests/test_state_change_audit.py`: Confirms SHA-256 hash-chained audit records for incident and dispatch state transitions.
-- `backend/tests/test_uploads.py`: Asserts magic number validation for JPEG/PNG/WebP, EXIF stripping, and corrupted header handling.
+- `backend/tests/test_csv_export.py`: Spreadsheet formula injection is neutralised, ordinary text is unchanged, values are formatted for people, and the response is an uncached attachment with a byte order mark that says whether rows were cut.
+- `backend/tests/test_matching_scores.py`: Signal matching scores: trigram similarity, the weight of each signal, distance and time limits (inclusive), label agreement, weak-evidence and missing-label flags, and how groups are capped and ordered.
+- `backend/tests/test_ratelimit.py`: The in-memory sliding-window limiter: the exact limit boundary, window expiry, the retry hint, separate budgets per client address and per limit name, a shared budget for requests without an address, and the on/off switch.
+- `backend/tests/test_resources.py`: Reserving and releasing resources: quantity limits and over-allocation refusal, status changes, finished dispatches and maintenance, and the audit entry for each reservation and release. It does not test row locking; the concurrent double-booking test is the existing one in `test_dispatch.py`.
+- `backend/tests/test_security_primitives.py`: Password verification, one-time code clock drift and format, the provisioning URI, and link tokens (length, uniqueness, stored as a hash).
+- `backend/tests/test_state_change_audit.py`: The audit entries written for dispatch acknowledgement, rejection, progress and completion, and for donation expiry and failure: who acted, the reason, the address and the before and after state. It does not verify the SHA-256 hash chain; `python -m app.cli verify-audit` does that.
+- `backend/tests/test_token_clock_skew.py`: The 5 second clock tolerance in `decode_token` (issue #214).
+- `backend/tests/test_uploads.py`: File type from the leading bytes; EXIF, comment, IPTC and other metadata removed from JPEG, PNG and WebP while orientation and colour profile stay; damaged files refused; file name and size limits.
 - `backend/tests/test_dispatch.py`, `backend/tests/test_razorpay_gateway.py`, `backend/tests/test_refresh_tokens.py`: Expanded with boundary and error-condition assertions.
 
 ---
@@ -130,13 +131,16 @@ Mutation testing requires Linux (or Docker) due to `mutmut`'s reliance on `os.fo
 ```bash
 # 1. Start the PostGIS test database container
 docker run -d --name drch_test_db -p 55432:5432 \
-  -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=drch_test \
+  -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=drch_mutation_test \
   postgis/postgis:16-3.4
 
-# 2. Run the mutation script pointing to the database
+# 2. Install the backend requirements and mutmut
+pip install -r backend/requirements.txt -r backend/requirements-dev.txt mutmut==3.8.1
+
+# 3. Run the mutation script pointing to the database
 export TEST_DATABASE_URL="postgresql://postgres:postgres@localhost:55432/drch_mutation_test"
 bash scripts/mutation_test.sh
 
-# 3. View results summary
+# 4. View results summary
 cd backend && mutmut results
 ```
