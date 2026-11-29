@@ -141,6 +141,12 @@ export function publicReader() {
   pause();
 }
 
+function randomUnit() {
+  const bytes = new Uint8Array(crypto.randomBytes(4));
+  const val = (bytes[0] | (bytes[1] << 8) | (bytes[2] << 16) | ((bytes[3] & 0x7f) << 24)) >>> 0;
+  return val / 0x80000000;
+}
+
 // A signed-in citizen who mostly checks their reports and sometimes files one.
 export function citizen(data) {
   const token = data.citizens[(__VU + __ITER) % data.citizens.length];
@@ -152,8 +158,8 @@ export function citizen(data) {
       reported_urgency: 'LOW',
       people_affected: 1,
       location_source: 'GPS',
-      latitude: 23.0225 + Math.random() * 0.02,
-      longitude: 72.5714 + Math.random() * 0.02,
+      latitude: 23.0225 + randomUnit() * 0.02,
+      longitude: 72.5714 + randomUnit() * 0.02,
     }, {
       headers: {
         ...JSON_HEADERS,
