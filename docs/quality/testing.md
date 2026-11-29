@@ -241,5 +241,16 @@ Mutation testing assesses test quality and assertion depth by injecting faults a
 Detailed configuration, parallel database cloning controls, baseline versus final mutation scores, and survivor analysis are documented in:
 - [Mutation Testing Report](mutation-testing.md)
 
+---
+
+## 10. Course Quality & Verification Reports
+
+- [Static Testing Report](static-testing.md) — Ruff, mypy, Bandit, Semgrep, pip-audit, npm audit, Trivy, Gitleaks, Hadolint, Radon, Vulture
+- [Unit & White-Box Testing Report](unit-testing.md) — Branch/path coverage improvements and white-box test strategy
+- [System & Black-Box Testing Report](system-testing.md) — Equivalence partitioning, boundary value analysis, and acceptance test cases
+- [GUI & End-to-End Browser Testing Report](gui-testing.md) — Playwright Chromium browser suite (34 UI specs + 3 full-stack scenario specs)
+- [Non-Functional Testing Report](non-functional-testing.md) — Performance, security, reliability, accessibility, responsiveness, and maintainability
+
+
 
 
