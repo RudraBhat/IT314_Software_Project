@@ -94,6 +94,7 @@ IT314_Software_Project/
 │   ├── workflows/
 │   │   ├── ci.yml              # PR validation (Lint, SAST, PostGIS DB tests, Quality Gate)
 │   │   ├── cd.yml              # CD pipeline (GHCR container publish, Vercel/Render deploy, smoke gate)
+│   │   ├── classification-sweep.yml # 15-minute staging report-classification sweep
 │   │   └── ingest-cron.yml     # 15-minute staging ingestion trigger
 │   ├── CODEOWNERS              # Pull request review assignment rules
 │   └── PULL_REQUEST_TEMPLATE.md# Team PR template with verification checklist
@@ -117,7 +118,7 @@ IT314_Software_Project/
 │   ├── app/
 │   │   ├── routers/            # API routing layer
 │   │   │   ├── auth.py         # Staff login, Argon2id, TOTP MFA challenge & verify
-│   │   │   ├── internal.py     # Scheduled ingestion runner protected by advisory locks
+│   │   │   ├── internal.py     # Token-protected ingestion runner and report-classification sweep
 │   │   │   ├── public.py       # Public unauthenticated incidents & campaigns API
 │   │   │   └── dm/             # Disaster Management command center endpoints
 │   │   │       ├── ai.py           # Advisory AI triage and similarity endpoints
@@ -129,6 +130,7 @@ IT314_Software_Project/
 │   │   │   └── citizen.py      # Citizen report, incident, and alert schemas
 │   │   ├── services/           # Reusable domain business logic
 │   │   │   ├── ai_provider.py      # Triage provider boundary: HTTP call, PII scrub, guardrails
+│   │   │   ├── classification/     # Advisory report classification (text + photo + citizen label fusion, review rules, queue worker)
 │   │   │   ├── dispatch.py         # Shared dispatch transitions & overdue escalation
 │   │   │   ├── incidents.py        # Incident status validation & notification hooks
 │   │   │   ├── recommendations.py  # Spatial team proximity & recommendation ranking

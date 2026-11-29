@@ -3,6 +3,7 @@
 import hashlib
 import logging
 import uuid
+from collections.abc import Callable
 from typing import Any
 
 from psycopg import Connection
@@ -154,22 +155,61 @@ def queue_classification(
 
 
 def sweep_stale_classifications(timeout_minutes: int = SWEEP_TIMEOUT_MINUTES) -> int:
-    """Reset jobs stuck in RUNNING for longer than timeout_minutes back to QUEUED."""
+    """Recover jobs that have been RUNNING for longer than timeout_minutes.
+
+    Staleness is measured from started_at (when the job was claimed), not next_attempt_at
+    (when it became due), so a job that waited in the queue is not reset while it runs.
+    Each recovery counts as an attempt; a job that has used all attempts is marked FAILED
+    instead of being re-queued forever.
+    """
     with db.transaction() as conn:
-        reset_rows = conn.execute(
+        rows = conn.execute(
             """
             UPDATE incident_classifications
-            SET status = 'QUEUED', next_attempt_at = now()
+            SET attempts = attempts + 1,
+                status = CASE WHEN attempts + 1 >= %s THEN 'FAILED' ELSE 'QUEUED' END,
+                error_code = CASE WHEN attempts + 1 >= %s THEN 'STALE_TIMEOUT' ELSE error_code END,
+                next_attempt_at = now()
             WHERE status = 'RUNNING'
-              AND (now() - next_attempt_at) > (%s * interval '1 minute')
-            RETURNING classification_id
+              AND started_at < now() - (%s * interval '1 minute')
+            RETURNING classification_id, status
             """,
-            (timeout_minutes,),
+            (MAX_ATTEMPTS, MAX_ATTEMPTS, timeout_minutes),
         ).fetchall()
-        count = len(reset_rows)
+        count = len(rows)
         if count > 0:
-            logger.warning("Reset %d stale RUNNING classifications back to QUEUED", count)
+            failed = sum(1 for r in rows if r["status"] == "FAILED")
+            logger.warning(
+                "Recovered %d stale RUNNING classifications (%d re-queued, %d failed)", count, count - failed, failed
+            )
         return count
+
+
+def run_pending(limit: int, on_result: Callable[[dict[str, Any]], None] | None = None) -> tuple[int, int]:
+    """Sweep stale jobs, then process up to `limit` due jobs. Returns (swept, processed).
+
+    A job that schedules a retry is counted and the loop moves on: its next_attempt_at is in
+    the future, so it is not picked again in this run and does not block the other jobs.
+    """
+    swept = sweep_stale_classifications()
+    processed = 0
+    while processed < limit:
+        res = run_classification()
+        if not res:
+            break
+        processed += 1
+        if on_result is not None:
+            on_result(res)
+    return swept, processed
+
+
+def _mark_failed(job_id: uuid.UUID, error_code: str) -> None:
+    with db.transaction() as conn:
+        conn.execute(
+            "UPDATE incident_classifications SET status = 'FAILED', error_code = %s, completed_at = now() "
+            "WHERE classification_id = %s",
+            (error_code, job_id),
+        )
 
 
 def _load_incident_and_photos(conn: Connection, incident_id: uuid.UUID) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
@@ -205,13 +245,15 @@ def run_classification(classification_id: uuid.UUID | None = None) -> dict[str, 
     if mode == "off":
         return None
 
-    # Step 1: Claim job
+    # Step 1: Claim job. An explicit id (the citizen request's background task) is claimed only
+    # while it is still QUEUED, and SKIP LOCKED leaves it to a sweep that already holds it.
     with db.transaction() as conn:
         if classification_id:
             row = conn.execute(
                 """
                 SELECT * FROM incident_classifications
-                WHERE classification_id = %s FOR UPDATE
+                WHERE classification_id = %s AND status = 'QUEUED'
+                FOR UPDATE SKIP LOCKED
                 """,
                 (classification_id,),
             ).fetchone()
@@ -234,9 +276,9 @@ def run_classification(classification_id: uuid.UUID | None = None) -> dict[str, 
         attempts = row["attempts"]
         user_label = row["user_label"]
 
-        # Mark RUNNING
+        # Mark RUNNING; started_at is what the stale sweep measures from.
         conn.execute(
-            "UPDATE incident_classifications SET status = 'RUNNING' WHERE classification_id = %s",
+            "UPDATE incident_classifications SET status = 'RUNNING', started_at = now() WHERE classification_id = %s",
             (job_id,),
         )
 
@@ -244,13 +286,28 @@ def run_classification(classification_id: uuid.UUID | None = None) -> dict[str, 
 
     if not inc_info:
         logger.error("Incident %s vanished while processing classification %s", incident_id, job_id)
-        with db.transaction() as conn:
-            conn.execute(
-                "UPDATE incident_classifications SET status = 'FAILED', error_code = 'INCIDENT_NOT_FOUND' WHERE classification_id = %s",
-                (job_id,),
-            )
-        return None
+        _mark_failed(job_id, "INCIDENT_NOT_FOUND")
+        return {"classification_id": str(job_id), "status": "FAILED", "error_code": "INCIDENT_NOT_FOUND"}
 
+    try:
+        return _process_claimed_job(settings, job_id, incident_id, attempts, user_label, inc_info, photos)
+    except Exception:
+        # Never leave a claimed job RUNNING: the sweep would re-queue it on every run.
+        logger.exception("Classification %s failed while processing incident %s", job_id, incident_id)
+        _mark_failed(job_id, "PROCESSING_ERROR")
+        return {"classification_id": str(job_id), "status": "FAILED", "error_code": "PROCESSING_ERROR"}
+
+
+def _process_claimed_job(
+    settings: Any,
+    job_id: uuid.UUID,
+    incident_id: uuid.UUID,
+    attempts: int,
+    user_label: str | None,
+    inc_info: dict[str, Any],
+    photos: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Call the models, fuse, apply review rules and store the result for one claimed job."""
     # Step 2: Call ML services outside database transaction
     desc = inc_info.get("description", "")
     cit_label = user_label or map_citizen_scenario(inc_info.get("scenario"))

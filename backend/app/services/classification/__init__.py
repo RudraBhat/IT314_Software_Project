@@ -43,6 +43,7 @@ from app.services.classification.worker import (
     compute_input_hash,
     queue_classification,
     run_classification,
+    run_pending,
     sweep_stale_classifications,
 )
 
@@ -81,5 +82,6 @@ __all__ = [
     "map_final_label_to_scenario",
     "queue_classification",
     "run_classification",
+    "run_pending",
     "sweep_stale_classifications",
 ]

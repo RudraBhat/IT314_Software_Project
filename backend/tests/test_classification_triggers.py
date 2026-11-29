@@ -4,9 +4,15 @@ import argparse
 import uuid
 from unittest.mock import MagicMock, patch
 
+from fastapi import BackgroundTasks
 from fastapi.testclient import TestClient
 
-from app.routers.citizen import _store_attachment
+from app.routers.citizen import (
+    _queue_classification_safely,
+    _schedule_classification,
+    _store_attachment,
+    run_classification,
+)
 from main import app
 
 client = TestClient(app)
@@ -106,16 +112,45 @@ def test_store_attachment_triggers_photo_added_queue():
         {"evidence_id": uuid.uuid4(), "file_name": "scene.jpg", "mime_type": "image/jpeg", "size_bytes": 100, "scan_state": "PENDING", "uploaded_at": None},  # insert return
     ]
 
+    job_id = uuid.uuid4()
     with (
         patch("app.db.transaction") as mock_tx,
         patch("app.routers.citizen._own_incident_status"),
-        patch("app.routers.citizen.queue_classification") as mock_queue,
+        patch("app.routers.citizen.queue_classification", return_value=job_id) as mock_queue,
         patch("app.audit.record"),
     ):
         mock_tx.return_value.__enter__.return_value = mock_conn
-        _body, created = _store_attachment(principal, inc_id, "scene.jpg", "image/jpeg", b"fake_content")
+        _body, created, classification_id = _store_attachment(
+            principal, inc_id, "scene.jpg", "image/jpeg", b"fake_content"
+        )
 
         assert created is True
+        assert classification_id == job_id
         assert mock_queue.called
         assert mock_queue.call_args[0][1] == inc_id
         assert mock_queue.call_args[1]["trigger_event"] == "PHOTO_ADDED"
+
+
+def test_queue_failure_is_contained_in_a_savepoint():
+    """A failing queue step is rolled back on its own, so the citizen's report still commits."""
+    conn = MagicMock()
+    with patch("app.routers.citizen.queue_classification", side_effect=RuntimeError("relation does not exist")):
+        assert _queue_classification_safely(conn, uuid.uuid4(), "SUBMITTED") is None
+    conn.transaction.assert_called_once_with()  # nested transaction = SAVEPOINT in psycopg
+    assert conn.transaction.return_value.__exit__.called
+
+
+def test_background_task_runs_the_queued_classification_not_the_incident():
+    """The background task must receive the classification id that was queued."""
+    tasks = BackgroundTasks()
+    job_id = uuid.uuid4()
+    _schedule_classification(tasks, job_id)
+    assert len(tasks.tasks) == 1
+    assert tasks.tasks[0].func is run_classification
+    assert tasks.tasks[0].args == (job_id,)
+
+
+def test_no_background_task_when_nothing_was_queued():
+    tasks = BackgroundTasks()
+    _schedule_classification(tasks, None)
+    assert tasks.tasks == []

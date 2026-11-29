@@ -113,6 +113,27 @@ def _created_body(row: dict) -> dict:
     }
 
 
+def _queue_classification_safely(conn, incident_id: uuid.UUID, trigger_event: str) -> uuid.UUID | None:
+    """Queue an advisory classification without risking the citizen's own write.
+
+    The queue step runs in a savepoint: if it fails (for example the classification table is
+    missing or a unique index rejects the row), only the savepoint is rolled back, so the
+    surrounding transaction is not left aborted and the report is still saved.
+    """
+    try:
+        with conn.transaction():
+            return queue_classification(conn, incident_id, trigger_event=trigger_event)
+    except Exception:
+        logger.exception("Failed to queue %s classification for incident %s", trigger_event, incident_id)
+        return None
+
+
+def _schedule_classification(background_tasks: BackgroundTasks, classification_id: uuid.UUID | None) -> None:
+    """Run the queued job after the response is sent; the scheduled sweep picks it up otherwise."""
+    if classification_id is not None:
+        background_tasks.add_task(run_classification, classification_id)
+
+
 @router.post("/incidents", status_code=201, dependencies=[rate_limit("report", 30, 3600)])
 def create_incident(
     body: IncidentCreate,
@@ -193,10 +214,7 @@ def create_incident(
             rationale=f"{row['incident_ref']} submitted by citizen",
             ip=principal.ip,
         )
-        try:
-            queue_classification(conn, row["incident_id"], trigger_event="SUBMITTED")
-        except Exception:
-            logger.exception("Failed to queue classification for incident %s", row["incident_id"])
+        classification_id = _queue_classification_safely(conn, row["incident_id"], "SUBMITTED")
         notify(
             conn,
             user_id=principal.user_id,
@@ -206,10 +224,7 @@ def create_incident(
             related_id=row["incident_id"],
         )
 
-    try:
-        background_tasks.add_task(run_classification, row["incident_id"])
-    except Exception:
-        logger.exception("Failed to schedule classification background task for incident %s", row["incident_id"])
+    _schedule_classification(background_tasks, classification_id)
     return _created_body(row)
 
 
@@ -344,16 +359,9 @@ def reply_to_information_request(
             after={"status": "SUBMITTED"},
             ip=principal.ip,
         )
-        try:
-            queue_classification(conn, incident_id, trigger_event="INFO_REPLY")
-        except Exception:
-            logger.exception("Failed to queue classification on info reply for incident %s", incident_id)
+        classification_id = _queue_classification_safely(conn, incident_id, "INFO_REPLY")
 
-    try:
-        background_tasks.add_task(run_classification, incident_id)
-    except Exception:
-        logger.exception("Failed to schedule classification background task on info reply for incident %s", incident_id)
-
+    _schedule_classification(background_tasks, classification_id)
     return {"incident_id": incident_id, "status": "SUBMITTED", "status_label": STATUS_LABELS["SUBMITTED"]}
 
 
@@ -412,7 +420,7 @@ def _store_attachment(principal, incident_id: uuid.UUID, filename: str, mime: st
             (incident_id, digest),
         ).fetchone()
         if same:
-            return _attachment_body(same), False
+            return _attachment_body(same), False, None
         count = conn.execute(
             "SELECT COUNT(*) AS n FROM evidence_files WHERE incident_id = %s AND scan_state <> 'REJECTED'",
             (incident_id,),
@@ -440,11 +448,8 @@ def _store_attachment(principal, incident_id: uuid.UUID, filename: str, mime: st
             after={"incident_id": str(incident_id), "mime_type": mime, "size_bytes": len(content)},
             ip=principal.ip,
         )
-        try:
-            queue_classification(conn, incident_id, trigger_event="PHOTO_ADDED")
-        except Exception:
-            logger.exception("Failed to queue classification on photo upload for incident %s", incident_id)
-        return _attachment_body(row), True
+        classification_id = _queue_classification_safely(conn, incident_id, "PHOTO_ADDED")
+        return _attachment_body(row), True, classification_id
 
 
 @router.post(
@@ -475,12 +480,10 @@ async def upload_attachment(
     # Strip GPS, camera and text metadata before anything is stored or hashed (#180).
     content = strip_image_metadata(content, mime)
     filename = safe_filename(request.headers.get("x-filename"))
-    body, created = await run_in_threadpool(_store_attachment, principal, incident_id, filename, mime, content)
-    if created:
-        try:
-            background_tasks.add_task(run_classification, incident_id)
-        except Exception:
-            logger.exception("Failed to schedule classification on photo upload for incident %s", incident_id)
+    body, created, classification_id = await run_in_threadpool(
+        _store_attachment, principal, incident_id, filename, mime, content
+    )
+    _schedule_classification(background_tasks, classification_id)
     return JSONResponse(status_code=201 if created else 200, content=jsonable_encoder(body))
 
 

@@ -3,6 +3,8 @@
 import uuid
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from app.services.classification.clients import TextPredictionResult
 from app.services.classification.worker import (
     MAX_ATTEMPTS,
@@ -11,6 +13,7 @@ from app.services.classification.worker import (
     compute_input_hash,
     queue_classification,
     run_classification,
+    run_pending,
     sweep_stale_classifications,
 )
 
@@ -74,8 +77,8 @@ def test_queue_classification_deduplicates_existing_queued_hash():
 def test_sweep_stale_classifications_resets_running_rows():
     mock_conn = MagicMock()
     mock_conn.execute.return_value.fetchall.return_value = [
-        {"classification_id": uuid.uuid4()},
-        {"classification_id": uuid.uuid4()},
+        {"classification_id": uuid.uuid4(), "status": "QUEUED"},
+        {"classification_id": uuid.uuid4(), "status": "QUEUED"},
     ]
 
     with patch("app.db.transaction") as mock_tx:
@@ -85,6 +88,128 @@ def test_sweep_stale_classifications_resets_running_rows():
         assert mock_conn.execute.called
         query_sql = mock_conn.execute.call_args[0][0]
         assert "WHERE status = 'RUNNING'" in query_sql
+
+
+def test_sweep_measures_from_claim_time_and_caps_attempts():
+    """A job is stale from when it was claimed (started_at), and runs out of attempts instead of looping."""
+    mock_conn = MagicMock()
+    mock_conn.execute.return_value.fetchall.return_value = [{"classification_id": uuid.uuid4(), "status": "FAILED"}]
+
+    with patch("app.db.transaction") as mock_tx:
+        mock_tx.return_value.__enter__.return_value = mock_conn
+        assert sweep_stale_classifications(timeout_minutes=10) == 1
+
+    sql, params = mock_conn.execute.call_args[0]
+    assert "started_at < now()" in sql
+    assert "next_attempt_at) >" not in sql
+    assert "attempts = attempts + 1" in sql
+    assert "'STALE_TIMEOUT'" in sql
+    assert params == (MAX_ATTEMPTS, MAX_ATTEMPTS, 10)
+
+
+def test_explicit_job_is_claimed_only_while_queued():
+    """The citizen background task must not re-run a finished job or wait on one a sweep holds."""
+    mock_conn = MagicMock()
+    mock_conn.execute.return_value.fetchone.return_value = None
+
+    with (
+        patch("app.db.transaction") as mock_tx,
+        patch("app.services.classification.worker.get_settings") as mock_settings,
+    ):
+        mock_tx.return_value.__enter__.return_value = mock_conn
+        mock_settings.return_value.classifier_mode = "shadow"
+        assert run_classification(uuid.uuid4()) is None
+
+    claim_sql = mock_conn.execute.call_args_list[0][0][0]
+    assert "status = 'QUEUED'" in claim_sql
+    assert "SKIP LOCKED" in claim_sql
+
+
+def test_claim_records_started_at():
+    inc_id = uuid.uuid4()
+    job_id = uuid.uuid4()
+    mock_conn = MagicMock()
+    mock_conn.execute.return_value.fetchone.side_effect = [
+        {"classification_id": job_id, "incident_id": inc_id, "attempts": 0, "user_label": "FLOOD"},
+        None,  # incident vanished
+    ]
+    with (
+        patch("app.db.transaction") as mock_tx,
+        patch("app.services.classification.worker.get_settings") as mock_settings,
+    ):
+        mock_tx.return_value.__enter__.return_value = mock_conn
+        mock_settings.return_value.classifier_mode = "live"
+        res = run_classification(job_id)
+
+    assert res["status"] == "FAILED" and res["error_code"] == "INCIDENT_NOT_FOUND"
+    statements = [c[0][0] for c in mock_conn.execute.call_args_list]
+    assert any("status = 'RUNNING', started_at = now()" in s for s in statements)
+
+
+def test_processing_error_marks_job_failed_instead_of_leaving_it_running():
+    inc_id = uuid.uuid4()
+    job_id = uuid.uuid4()
+    mock_conn = MagicMock()
+    mock_conn.execute.return_value.fetchone.side_effect = [
+        {"classification_id": job_id, "incident_id": inc_id, "attempts": 0, "user_label": "FLOOD"},
+        {"incident_id": inc_id, "incident_ref": "INC-2026-0003", "scenario": "URBAN_FLOODING", "description": "x"},
+    ]
+    mock_conn.execute.return_value.fetchall.return_value = []
+
+    with (
+        patch("app.db.transaction") as mock_tx,
+        patch("app.services.classification.worker.get_settings") as mock_settings,
+        patch("app.services.classification.worker.fuse_sources", side_effect=ValueError("no sources")),
+    ):
+        mock_tx.return_value.__enter__.return_value = mock_conn
+        mock_settings.return_value.classifier_mode = "live"
+        mock_settings.return_value.disaster_classifier_url = None
+        mock_settings.return_value.ai_image_service_url = None
+        res = run_classification(job_id)
+
+    assert res == {"classification_id": str(job_id), "status": "FAILED", "error_code": "PROCESSING_ERROR"}
+    last_sql, last_params = mock_conn.execute.call_args[0]
+    assert "SET status = 'FAILED'" in last_sql
+    assert last_params == ("PROCESSING_ERROR", job_id)
+
+
+def test_run_pending_keeps_going_after_a_retry():
+    """One cold model service must not stop the other queued jobs in the same sweep."""
+    results = [
+        {"status": "RETRY_SCHEDULED", "attempt": 1, "retry_in_seconds": 30},
+        {"classification_id": "b", "status": "COMPLETED"},
+        None,
+    ]
+    seen = []
+    with (
+        patch("app.services.classification.worker.sweep_stale_classifications", return_value=2),
+        patch("app.services.classification.worker.run_classification", side_effect=results),
+    ):
+        assert run_pending(10, on_result=seen.append) == (2, 2)
+    assert [r["status"] for r in seen] == ["RETRY_SCHEDULED", "COMPLETED"]
+
+
+def test_run_pending_respects_the_limit():
+    with (
+        patch("app.services.classification.worker.sweep_stale_classifications", return_value=0),
+        patch("app.services.classification.worker.run_classification", return_value={"status": "COMPLETED"}) as run,
+    ):
+        assert run_pending(3) == (0, 3)
+    assert run.call_count == 3
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [(None, "off"), ("off", "off"), ("Shadow", "shadow"), (" live ", "live"), ("of", "off"), ("on", "off")],
+)
+def test_classifier_mode_treats_unknown_values_as_off(raw, expected, monkeypatch):
+    from app.config import _classifier_mode
+
+    if raw is None:
+        monkeypatch.delenv("CLASSIFIER_MODE", raising=False)
+    else:
+        monkeypatch.setenv("CLASSIFIER_MODE", raw)
+    assert _classifier_mode() == expected
 
 
 def test_run_classification_completes_when_ml_succeeds():

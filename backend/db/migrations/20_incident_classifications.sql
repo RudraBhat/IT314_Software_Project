@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS incident_classifications (
     input_hash          CHAR(64) NOT NULL,   -- sha256(description + sorted photo sha256s + user label + pipeline_version)
     attempts            INT  NOT NULL DEFAULT 0,
     next_attempt_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    started_at          TIMESTAMPTZ,         -- set when a worker claims the job; the stale sweep measures from it
 
     user_label          TEXT CHECK (user_label IN ('FLOOD','FIRE','CYCLONE')),
     text_result         JSONB,
@@ -50,5 +51,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_classification_input
     WHERE status IN ('QUEUED','RUNNING','COMPLETED');
 CREATE INDEX IF NOT EXISTS idx_classification_queue
     ON incident_classifications (next_attempt_at) WHERE status = 'QUEUED';
+CREATE INDEX IF NOT EXISTS idx_classification_running
+    ON incident_classifications (started_at) WHERE status = 'RUNNING';
 CREATE INDEX IF NOT EXISTS idx_classification_review
     ON incident_classifications (human_review_required, final_label) WHERE is_current;

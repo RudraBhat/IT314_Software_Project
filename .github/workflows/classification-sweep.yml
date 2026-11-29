@@ -48,3 +48,8 @@ jobs:
 
           echo "HTTP $code" >> $GITHUB_STEP_SUMMARY
           cat out.json || true
+
+          case "$code" in
+            2??) ;;
+            *) echo "::error::Classification sweep returned HTTP $code"; exit 1 ;;
+          esac

@@ -410,20 +410,22 @@ def load_fallback_alerts(args) -> None:
 
 
 def classify_pending(args: argparse.Namespace) -> None:
-    from app.services.classification.worker import run_classification, sweep_stale_classifications
+    from app.services.classification.worker import run_pending
 
     limit = getattr(args, "limit", 50)
-    print("Sweeping stale running classifications...")
-    swept = sweep_stale_classifications()
-    print(f"Swept {swept} stale rows.")
+    count = 0
 
-    processed = 0
-    while processed < limit:
-        res = run_classification()
-        if not res or res.get("status") == "RETRY_SCHEDULED":
-            break
-        processed += 1
-        print(f"[{processed}] Processed classification {res.get('classification_id')}: status={res.get('status')} label={res.get('final_label')}")
+    def report(res: dict) -> None:
+        nonlocal count
+        count += 1
+        print(
+            f"[{count}] Processed classification {res.get('classification_id')}: "
+            f"status={res.get('status')} label={res.get('final_label')}"
+        )
+
+    print("Sweeping stale running classifications, then processing due jobs...")
+    swept, processed = run_pending(limit, on_result=report)
+    print(f"Swept {swept} stale rows.")
     print(f"Completed {processed} pending classifications.")
 
 
