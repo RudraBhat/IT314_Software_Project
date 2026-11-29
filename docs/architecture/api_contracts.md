@@ -969,6 +969,33 @@ When `DISASTER_CLASSIFIER_URL` is configured, the ingestion worker sends each ne
 * **Processing bounds:** At most 50 new or changed GNEWS/BLUESKY signals are sent per ingestion run. A failed request leaves the signal stored and available for review; the attempted signal is not automatically retried. The existing `/triage` service remains separate and is used only when `DISASTER_CLASSIFIER_URL` is unset.
 * **Scope:** This classifier stage determines the broad disaster class only. It does not assign priority, verify an incident, cluster signals, or dispatch resources. `Non-Disaster` remains stored with `is_disaster: false`; the field lets a later pipeline stage distinguish it from disaster candidates. All predictions are advisory.
 
+### 8.2.2 Help-Need Tags for Ingested Text (`POST /analyze-needs`, owner: Rudra)
+* **Purpose:** the classifier above says *whether* a post is about a disaster; this says *what people ask for*. It tags five needs (`water`, `food`, `shelter`, `medical_help`, `search_and_rescue`) in English, Hindi, Gujarati and Romanised Hindi and Gujarati, so a dispatcher can open an aid need (DM-FR-19) or pick a team capability. It is advisory only: it never creates an aid need, an incident or a dispatch.
+* **Auth:** Optional `Authorization: Bearer <AI_TRIAGE_TOKEN>` when the worker token is configured (same as `/triage`).
+* **Request body:** `{"description": "<text, 1 to 4000 characters>"}`.
+* **Response (200 OK, always; no model file is needed):**
+```json
+{
+  "status": "EXPERIMENTAL_ADVISORY",
+  "human_review_required": true,
+  "language": {"label": "hi", "method": "script"},
+  "needs": {
+    "water": {"status": "CANDIDATE_FOR_REVIEW", "candidate_for_review": true, "evidence_terms": ["पानी"], "source": "word_list"},
+    "food": {"status": "CANDIDATE_FOR_REVIEW", "candidate_for_review": true, "evidence_terms": ["खाना"], "source": "word_list"},
+    "shelter": {"status": "LOW_SIGNAL", "candidate_for_review": false, "evidence_terms": [], "source": "word_list"},
+    "medical_help": {"status": "LOW_SIGNAL", "candidate_for_review": false, "evidence_terms": [], "source": "word_list"},
+    "search_and_rescue": {"status": "CANDIDATE_FOR_REVIEW", "candidate_for_review": true, "evidence_terms": ["फंसे"], "source": "word_list"}
+  },
+  "summary": {"language": "hi", "needs": ["water", "food", "search_and_rescue"], "aid_types": ["FOOD", "RESCUE_GEAR", "WATER"], "team_capabilities": ["search_and_rescue"], "english_model_used": false},
+  "not_trained": ["scenario", "urgency", "location", "event_time", "disaster_relevance"]
+}
+```
+* **`language.label`:** `en`, `hi`, `gu`, `hi_roman`, `gu_roman` or `UNKNOWN`, decided by script and common Romanised words.
+* **Sources:** `word_list` (all five languages) or `english_model` (English posts only, when `TEXT_MODEL_DIR` holds the trained English model; it adds need heads the word list missed).
+* **Mapping (applied again by the backend, not trusted from the reply):** `water` → `WATER`, `food` → `FOOD`, `medical_help` → `MEDICAL`, `shelter` → `BLANKETS`, `search_and_rescue` → `RESCUE_GEAR` (`aid_needs.aid_type`); `medical_help` → `medical_first_aid`, `shelter` → `shelter_management`, `search_and_rescue` → `search_and_rescue` (S3-14 team capability groups).
+* **In ingestion:** need tags always follow classification, so `AI_NEEDS_URL` has an effect only together with `DISASTER_CLASSIFIER_URL` or `AI_TRIAGE_URL`. On its own it neither tags nor marks a signal as attempted. When it is set with one of them, each GNEWS/BLUESKY signal in the 50-per-run queue is sent after the classifier, unless the classifier said `Non-Disaster` at or above `AI_LOW_CONFIDENCE_THRESHOLD`. The backend stores only the fixed tags in `ai_details.needs`: `{"tags", "aid_types", "team_capabilities", "evidence_terms", "sources", "language", "advisory": true}`. `ai_label` and the classifier result are not changed. A failed request stores nothing extra.
+* **Quality:** measured on the event-held-out English test event in [`docs/ai/reports/text_model/needs_evaluation.json`](../ai/reports/text_model/needs_evaluation.json); unmeasured in the other four languages. See [ai/text-model.md](../ai/text-model.md).
+
 ### 8.3 AI Service Health
 * **Path:** `GET /health`
 * **Response (200 OK):** `{"status": "ok", "service": "drch-ai-triage", "triage_engine": "rules"}`. `triage_engine` is `rules`, or `model:<model name>` when a checked scenario model is loaded (8.1).

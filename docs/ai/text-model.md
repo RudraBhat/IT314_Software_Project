@@ -121,6 +121,104 @@ Send a text and, if available, source metadata to `POST /analyze-text`:
 
 The endpoint returns `503` when no trained artifact is configured. It returns `LANGUAGE_UNCERTAIN` or `UNSUPPORTED_LANGUAGE` without running classification when text is not confidently detected as English. `/triage` remains unchanged. The Docker image installs the inference dependency, but deploying the weights requires providing the artifact directory through `TEXT_MODEL_DIR`; the model file is not baked into Git or the image.
 
+## Help-need tags in five languages (`/analyze-needs`)
+
+### Why this exists in ResQ
+
+When `GNEWS` and `BLUESKY` run, dispatchers receive public posts in English, Hindi, Gujarati and Romanised Hindi and Gujarati. Dhruvil's multilingual classifier (`DISASTER_CLASSIFIER_URL`) already answers *is this post about a disaster, and which kind?* Nothing in the platform answered *what are these people asking for?* `/analyze-needs` does only that, and maps each need to things ResQ already stores:
+
+| Need tag | Aid need (`aid_needs.aid_type`, DM-FR-19) | Team capability (S3-14) |
+|---|---|---|
+| `water` | `WATER` | — |
+| `food` | `FOOD` | — |
+| `medical_help` | `MEDICAL` | `medical_first_aid` |
+| `shelter` | `BLANKETS` (and relief shelters, `/dm/shelters`) | `shelter_management` |
+| `search_and_rescue` | `RESCUE_GEAR` | `search_and_rescue` |
+
+The two models do not overlap: the classifier decides *whether*; this decides *what*. Ingestion asks for needs only after the classifier, and skips posts the classifier confidently calls `Non-Disaster`. Everything is advisory. A tag never creates an aid need, an incident or a dispatch; a dispatcher reads the evidence words and decides.
+
+### How it works
+
+`ai-workers/service/multilingual_text.py`:
+
+1. **Language routing** by script (Devanagari, Gujarati) and, for Latin text, by common Romanised Hindi and Gujarati words.
+2. **A five-language word list** for the five needs. Words that also describe the disaster itself ("water" in "flood water", "पानी") count only near a need word ("need", "no", "please send", "चाहिए", "જોઈએ", "joie", "chahiye"). Words that imply a need on their own ("trapped", "फंसे", "ઘાયલ", "hungry") count by themselves. Shelter is mostly written as damage to homes, so home words count next to damage words ("houses destroyed", "ઘર તૂટી ગયા", "ghar toot gaya"). Every tag returns the exact words that triggered it.
+3. **For English posts**, the need heads of the trained English model are added when `TEXT_MODEL_DIR` holds its artifact. The response says which source produced each tag.
+
+### Where the words come from
+
+- **English:** extends CrisisLexRec, the 380-term crisis lexicon of Olteanu et al. (ICWSM 2014, MIT licence, [github.com/sajao/CrisisLex](https://github.com/sajao/CrisisLex)), for injured, trapped, missing, buried, rescuers, evacuated and evacuees. It also follows the information categories of EMTerms (Temnikova et al., ISCRAM 2015): food, water and sanitation, shelter, health, injured, missing or trapped, and displaced or evacuated.
+- **Hindi and Gujarati:** wording used in Hindi and Gujarati disaster news and advisories, for example ફૂડ પેકેટ (food packets), સ્થળાંતર (evacuation), સુરક્ષિત સ્થળે ખસેડાયા (moved to a safe place), આશ્રયસ્થાન and શેલ્ટર (shelters), રાહત શિબિર and राहत शिविर (relief camps), पीने का पानी and પીવાનું પાણી (drinking water), फंसे and ફસાયેલા (trapped), लापता (missing), and अस्पताल में भर्ती (admitted to hospital).
+- **Romanised Hindi and Gujarati:** common spellings of the same words (khana, khorak, pivana pani, phanse, fasayela, lapata, rahat shivir).
+- **Ambiguous words** count only next to a partner word, and the tests cover them. A camp counts only as a relief camp ("medical camp" is not shelter). A tanker counts only next to a water word ("chemical tanker" is not water). Gujarati ગુમ (missing) matches exactly, never ગુમાવ્યા (lost).
+
+The list has about 600 words in all.
+
+### Measured quality
+
+Scored on the event-held-out Hurricane Sandy test event (580 real English posts). The word list was revised three times: a first draft, the researched terms, and the Gujarat rules below. Each revision was checked on the Pakistan validation event and the Gujarat development set, and Sandy was scored after each one. Run `python evaluate_needs.py` from `models/text_model/train/`; the report is [`reports/text_model/needs_evaluation.json`](reports/text_model/needs_evaluation.json).
+
+| Need | Test positives | English model F1 | Word list F1 | Combined F1 (what `/analyze-needs` returns for English) |
+|---|---:|---:|---:|---:|
+| `food` | 280 | 0.76 | 0.77 | **0.77** |
+| `water` | 44 | 0.63 | 0.55 | **0.63** |
+| `shelter` | 55 | 0.47 | 0.33 | **0.50** |
+| `medical_help` | 17 | 0.08 | 0.07 | 0.12 |
+| `search_and_rescue` | 10 | 0.00 | 0.11 | 0.10 |
+
+How to read this:
+- **Food and water are dependable.** For food the word list alone matches the trained model, which is the best available evidence that the same word-list approach carries over to the other four languages.
+- **Shelter is moderate.** The researched and Gujarat terms (evacuation, displaced, relief camps, shelters, homes destroyed) raised the word list from 0.03 to 0.33 and the combined score from 0.47 to 0.50.
+- **Medical help and search and rescue are unproven.** The test event has only 17 and 10 such posts. Present them as weak hints.
+
+### Gujarat check set (Hindi, Gujarati and Romanised)
+
+No real labelled need data exists in these languages, so a check set was built from Dhruvil's Gujarat-themed multilingual files: Saurashtra cyclones, Surat and Vadodara floods, Kutch tremors and industrial fires. The labels are in `models/text_model/needs_check/`, with the rules in [`LABELLING.md`](../../models/text_model/needs_check/LABELLING.md). Each label points at a row by number and text hash; the texts themselves are not copied.
+
+- **Development set:** 180 rows sampled from Dhruvil's training file, 36 per language. Used to find misses and fix them.
+- **Test set:** 240 rows of Dhruvil's held-out test file: every help request, eyewitness post, metaphor and hard negative. They were labelled **before** the tagger was run on them.
+
+Micro-F1 of the word list over the five needs:
+
+| | All | Hindi | Gujarati | Roman Hindi | Roman Gujarati |
+|---|---:|---:|---:|---:|---:|
+| **Test, first blind score** | **0.79** | 0.80 | 0.80 | 0.75 | 0.81 |
+| Test, after fixing the failure modes it exposed (no longer blind) | 0.97 | 1.00 | 1.00 | 0.95 | 0.96 |
+| Development (tuned on) | 0.97 | 1.00 | 0.97 | 1.00 | 0.93 |
+
+The blind score of 0.79 is the honest number. Food and shelter were already precise and complete (recall 0.94 and 0.95, no false alarms). The blind pass exposed four general failure modes, which were then fixed:
+- children "sitting" on a roof were not read as stranded (rescue recall was 0.40);
+- waist-deep flood water ("ghar ma kamar sudhi pani") was read as a drinking-water need;
+- hashtags such as `#Waterlogging` were read as a water need;
+- "phone not reachable for 2 days" was not read as lost contact.
+
+An unbiased number now needs a new blind set labelled by a native speaker.
+
+Gujarat situations the rules now cover:
+- fishing boats still at sea or out of contact (Saurashtra coast); plain "return to harbour" warnings stay untagged;
+- families on roofs or terraces waiting for a boat ("ધાબા પર રાહ જોઈ રહ્યા", "छत पर इंतजार");
+- asking for a boat ("બોટ મોકલી શકે?", "नाव भेजें");
+- coastal families moved to shelters ("આશ્રયસ્થળે ખસેડાઈ રહ્યા", "safe shelter ma shift");
+- waiting to return home ("ઘરે પાછા જવા પહેલાં");
+- dry snacks and food packets ("સૂકો નાસ્તો", "खाने के पैकेट");
+- first-aid supplies ("प्राथमिक उपचार का सामान");
+- checking on elderly people after tremors;
+- Gujarati case endings on short words (ઘરે, ઘરની).
+
+Flood water entering a building, or a road closed by water, is not tagged as a water need.
+
+The texts are synthetic and the labels are Claude's. **Rudra should re-check the labels and the Hindi and Gujarati words.** CI (`models/text_model/testing/test_needs_check.py`) fails if any label no longer matches its row, or if the check-set score drops below 0.90 (0.85 for any single language).
+
+**Language routing,** checked on Dhruvil's labelled multilingual files (synthetic): Hindi and Gujarati script 100% correct; Romanised Hindi 98% on his training file and 63% on his test file; Romanised Gujarati 63% and 40%. A misrouted Romanised post is treated as English. This only means the English model is also tried: the word list covers all five languages, so the post's Romanised need words are still found.
+
+### Limits
+
+- **Hindi, Gujarati and Romanised scores come from synthetic Gujarat-themed posts labelled by Claude** (see the check set above), not from real posts. The most valuable next step is about 50 real posts per language, labelled blind by a native speaker.
+- Typos inside need words ("khavaan", "relief cmap") are not matched.
+- **The Hindi and Gujarati words need review by a native speaker before release.**
+- Words such as "food" also appear in non-emergency news ("food prices"). Ingestion asks only after the classifier, and skips confident `Non-Disaster` posts, to limit this.
+- Not handled: urgency, quantities ("for 40 families"), location, and double negatives: "there is no shortage of water" is tagged `water`.
+
 ## Limits before operational use
 
 This is a reproducible real-data baseline, not a production-validated Gujarat dispatch model. The corpora are small relative to today's social feeds and have different annotation quality; the India tweets lack a documented annotation protocol and event/time identifiers. It must not be used to dispatch resources, set priority, or verify incidents. A production candidate needs independently reviewed English examples for the actual three supported scenarios, urgency, and hard negatives such as metaphoric uses of “disaster”; it also needs evaluation on newer, region-relevant events and a human-reviewed shadow period.
