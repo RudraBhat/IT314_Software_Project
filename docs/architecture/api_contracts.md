@@ -302,6 +302,21 @@
 
 The configured scheduler targets a 15-minute cadence. Local development uses the backend poller; staging uses the GitHub Actions trigger with the backend poller disabled. `POST /api/v1/dm/ingestion/poll` starts an immediate poll for staff with `DISPATCH` or `SUPERVISOR`; `GET /api/v1/dm/ingestion/health` returns the latest run, 24-hour counts and latest error for each source that is switched on (disabled sources are left out). Both require an MFA-verified staff session. `REPLAY` is off unless `SOCIAL_REPLAY_ENABLED` is set and its rows are always marked simulated; `GNEWS` and `BLUESKY` are live text sources, off unless `NEWS_RSS_ENABLED` / `BLUESKY_SEARCH_ENABLED` is set, and their rows are marked not simulated. New GNEWS/BLUESKY rows use `DISASTER_CLASSIFIER_URL` when configured (section 8.2.1); otherwise they retain the legacy `/triage` prelabel path (section 8.1). The public alerts API returns only unexpired SACHET, GDACS or IMD alerts and includes the source and fallback flag.
 
+### 4.1.1 Report Classification Sweep
+* **Path:** `POST /api/v1/internal/classification/sweep`
+* **Auth:** Header `X-Classification-Sweep-Token` or `Authorization: Bearer <CLASSIFIER_SWEEP_TOKEN>`; `401` when the token is missing, wrong or not configured.
+* **Query Parameters:** `limit` *(optional integer 1–200, default 50)*: the most queued jobs to process in this call.
+* **Response (200 OK):**
+```json
+{
+  "reset_count": 1,
+  "processed_count": 4,
+  "message": "Swept 1 stale running jobs, processed 4 classifications."
+}
+```
+
+Recovers jobs left `RUNNING` for more than 10 minutes (re-queued, or `FAILED` once they have used all three attempts), then classifies due `QUEUED` jobs. Citizen submissions, information replies and photo uploads queue a job when `CLASSIFIER_MODE` is `shadow` or `live` and start it straight after the response; this endpoint, called every 15 minutes by `.github/workflows/classification-sweep.yml`, picks up anything left over. Results are advisory and stored only in `incident_classifications`; no incident field is changed. `python -m app.cli classify-pending --limit N` does the same from the command line.
+
 ### 4.2 Raw Signals Queue (DM Workspace)
 * **Path:** `GET /api/v1/dm/signals`
 * **Auth:** Staff Session (`DISASTER_MGMT`)

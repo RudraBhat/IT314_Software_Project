@@ -22,6 +22,9 @@ ACCESS = "access"
 MFA = "mfa"
 MFA_SETUP = "mfa_setup"
 _ALGORITHM = "HS256"
+# Tolerated difference between the clock that issued a token and the clock that checks it. Without it
+# a token is refused when the server clock is corrected backwards or two instances disagree slightly.
+_CLOCK_SKEW_SECONDS = 5
 
 
 def generate_secure_token(nbytes: int = 32) -> str:
@@ -75,6 +78,7 @@ def decode_token(token: str, purpose: str) -> dict | None:
             token,
             _secret(),
             algorithms=[_ALGORITHM],
+            leeway=_CLOCK_SKEW_SECONDS,
             options={"require": ["sub", "tv", "purpose", "exp", "iat"]},
         )
     except jwt.PyJWTError:

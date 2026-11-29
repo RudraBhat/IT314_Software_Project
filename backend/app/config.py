@@ -34,6 +34,13 @@ def _bool(name: str, default: bool) -> bool:
         return default
     return raw.strip().lower() in ("true", "1", "yes", "on")
 
+CLASSIFIER_MODES = ("off", "shadow", "live")
+
+def _classifier_mode() -> str:
+    """CLASSIFIER_MODE, with any value other than shadow or live (a typo included) meaning off."""
+    raw = os.getenv("CLASSIFIER_MODE", "off").strip().lower()
+    return raw if raw in CLASSIFIER_MODES else "off"
+
 @dataclass(frozen=True)
 class Settings:
     database_url: str | None
@@ -84,6 +91,9 @@ class Settings:
     bluesky_search_url: str = ""
     disaster_classifier_url: str | None = None
     ai_needs_url: str | None = None
+    ai_image_service_url: str | None = None
+    classifier_mode: str = "off"
+    classifier_sweep_token: str | None = None
     ingest_interval_seconds: int = 900
     ingestion_worker_enabled: bool = True
 
@@ -151,6 +161,9 @@ def get_settings() -> Settings:
         bluesky_search_url=os.getenv("BLUESKY_SEARCH_URL", "").strip(),
         disaster_classifier_url=os.getenv("DISASTER_CLASSIFIER_URL") or None,
         ai_needs_url=os.getenv("AI_NEEDS_URL") or None,
+        ai_image_service_url=os.getenv("AI_IMAGE_SERVICE_URL") or None,
+        classifier_mode=_classifier_mode(),
+        classifier_sweep_token=os.getenv("CLASSIFIER_SWEEP_TOKEN") or None,
         ingest_interval_seconds=max(1, _int("INGEST_INTERVAL_SECONDS", 900)),
         # The local backend owns polling in development; staging/production use the
         # external scheduled trigger unless an operator explicitly enables this worker.
