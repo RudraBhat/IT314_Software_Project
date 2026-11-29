@@ -2,7 +2,9 @@
 
 POST /triage  - advisory scenario/priority suggestion (contract: docs/architecture/api_contracts.md s.7.1)
 GET  /health  - liveness (s.7.2)
-Set AI_TRIAGE_TOKEN to require "Authorization: Bearer <token>" on /triage.
+POST /analyze-text  - optional English crisis text model (s.8.2)
+POST /analyze-needs - advisory help-need tags for English, Hindi, Gujarati and Romanised posts (s.8.3)
+Set AI_TRIAGE_TOKEN to require "Authorization: Bearer <token>" on /triage, /analyze-text and /analyze-needs.
 
 With LLM_ENABLED=true (off by default, S2-08) /triage also returns, beside the unchanged rules result,
 an advisory ``llm_second_opinion`` for low-confidence results and an ``english_summary`` of Hindi or
@@ -54,6 +56,10 @@ class TriageRequest(BaseModel):
     details: dict = Field(default_factory=dict)
 
 
+class NeedsRequest(BaseModel):
+    description: str = Field(min_length=1, max_length=4000)
+
+
 class TextAnalysisRequest(BaseModel):
     description: str = Field(min_length=1, max_length=4000)
     source: str | None = Field(default=None, max_length=80)
@@ -86,6 +92,27 @@ def triage_endpoint(body: TriageRequest, authorization: str | None = Header(defa
     payload = body.model_dump()
     result = scenario_model.apply_model(triage(payload), payload, scenario_model.configured_model())
     return with_llm_opinion(result, body.description)
+
+
+def _check_token(authorization: str | None) -> None:
+    expected = os.getenv("AI_TRIAGE_TOKEN")
+    if expected:
+        supplied = (authorization or "")[7:] if (authorization or "").lower().startswith("bearer ") else ""
+        if not hmac.compare_digest(supplied, expected):
+            raise HTTPException(status_code=401, detail="invalid or missing token")
+
+
+@app.post("/analyze-needs")
+def analyze_needs_endpoint(body: NeedsRequest, authorization: str | None = Header(default=None)):
+    """Advisory help-need tags (water, food, shelter, medical help, search and rescue) in five languages.
+
+    Always answers: the word list needs no model file. For English posts the trained English model's need heads
+    are added when TEXT_MODEL_DIR holds a valid artifact. Never creates an aid need, a dispatch or an incident.
+    """
+    _check_token(authorization)
+    from service.multilingual_text import DEFAULT_MODEL_DIR, analyze_needs
+
+    return analyze_needs(body.description, model_dir=os.getenv("TEXT_MODEL_DIR", str(DEFAULT_MODEL_DIR)))
 
 
 @app.post("/analyze-text")
