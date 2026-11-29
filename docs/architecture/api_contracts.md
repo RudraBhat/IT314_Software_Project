@@ -1004,7 +1004,7 @@ When `DISASTER_CLASSIFIER_URL` is configured, the ingestion worker sends each ne
 * Not an HTTP endpoint: a library called by `/triage` (8.1). **Off by default** (`LLM_ENABLED`); the provider key is read from `LLM_API_KEY` only.
 * When enabled, the `/triage` response is the unchanged rules result plus, only when they apply, `llm_second_opinion` (`{"scenario", "priority", "source": "llm"}`) and `english_summary` (a string). The backend's guardrails ignore both fields until the S3-07 evaluation decides whether the LLM stays on.
 * `second_opinion` runs only when the rules confidence is below 0.6 and returns `{"scenario", "priority", "source": "llm"}` limited to the allowed labels, otherwise nothing. `english_summary` summarises Hindi or Gujarati text. Replies that are not valid JSON or use other labels are rejected.
-* Only the report text is sent, with emails and phone numbers masked; no reporter identity. The result is advisory and never decides anything.
+* Only the report text is sent, with emails and phone numbers masked; no reporter identity. Angle brackets in it are replaced with look-alike characters (`‹` `›`), so it cannot close the `<report>` block around it. The result is advisory and never decides anything.
 
 ### 8.5 AI Versus Human Decisions (`GET /api/v1/dm/analytics`)
 * The `ai_by_decision` list counts AI suggestions by `scenario`, `human_action` and `confidence_band` (`n` per row). Filters: `scenario`, `from`, `to`.
