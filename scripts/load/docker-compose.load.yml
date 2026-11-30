@@ -1,0 +1,44 @@
+# Isolated load testing target: the production backend image against a throwaway PostGIS database.
+# The backend is limited to 1 CPU and 512 MB to resemble the small single instance it is deployed on.
+# Started by scripts/load/run_load_test.sh; see docs/quality/load-test.md. Never point this at real data.
+name: resq-load
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: drch_load_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      # Over TCP, so the temporary server that runs the init scripts does not count as ready.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d drch_load_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  backend:
+    build:
+      context: ../../backend
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/drch_load_test
+      APP_ENV: development
+      JWT_SECRET: ${JWT_SECRET:?set by run_load_test.sh}
+      MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:?set by run_load_test.sh}
+      # Every virtual user shares one client address, so the per-address limits would measure
+      # the limiter instead of the application.
+      RATE_LIMIT_ENABLED: "false"
+      INGESTION_WORKER_ENABLED: "false"
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-1}
+    ports:
+      - "127.0.0.1:${LOAD_PORT:-18000}:8000"
+    deploy:
+      resources:
+        limits:
+          cpus: "${BACKEND_CPUS:-1.0}"
+          memory: ${BACKEND_MEMORY:-512M}
+    depends_on:
+      db:
+        condition: service_healthy

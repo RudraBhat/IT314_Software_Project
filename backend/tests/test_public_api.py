@@ -99,6 +99,59 @@ def test_public_safety_content_lists_only_published_guidance(client, sql):
     assert not {"author_id", "approved_by", "published_by", "author_name", "approver_name"} & set(item)
 
 
+def test_public_shelters_uses_read_only_mode(client, monkeypatch):
+    """Public shelters must use read_only autocommit mode, not transaction."""
+    from app import db
+
+    transaction_called = False
+    read_only_called = False
+
+    orig_transaction = db.transaction
+    orig_read_only = db.read_only
+
+    def spy_transaction():
+        nonlocal transaction_called
+        transaction_called = True
+        return orig_transaction()
+
+    def spy_read_only():
+        nonlocal read_only_called
+        read_only_called = True
+        return orig_read_only()
+
+    monkeypatch.setattr(db, "transaction", spy_transaction)
+    monkeypatch.setattr(db, "read_only", spy_read_only)
+
+    res = client.get("/api/v1/public/shelters")
+    assert res.status_code == 200
+    assert read_only_called, "GET /api/v1/public/shelters must use db.read_only()"
+    assert not transaction_called, "GET /api/v1/public/shelters must not use db.transaction()"
+
+
+def test_public_incidents_limit_parameter_and_bounds(client, make):
+    """The public map returns the 200 most recent incidents by default; ?limit= accepts 1..1000."""
+    import uuid
+
+    # A district of its own, so incidents left by other tests in the shared database are not counted.
+    district = f"Limit-{uuid.uuid4().hex[:8]}"
+    staff = make.staff()
+    for _ in range(5):
+        make.incident(
+            status="VERIFIED", verified_priority="HIGH", verified_by=staff["user_id"],
+            verified_at="2026-10-24T12:00:00Z", district=district, scenario="CYCLONE",
+        )
+    res_default = client.get(f"/api/v1/public/incidents?district={district}")
+    assert res_default.status_code == 200
+    assert len(res_default.json()) == 5
+
+    res_limited = client.get(f"/api/v1/public/incidents?district={district}&limit=2")
+    assert res_limited.status_code == 200
+    assert len(res_limited.json()) == 2
+
+    assert client.get("/api/v1/public/incidents?limit=0").status_code == 422
+    assert client.get("/api/v1/public/incidents?limit=1001").status_code == 422
+
+
 def test_public_safety_content_filters_by_scenario_and_rejects_unknown(client, sql):
     import uuid
 

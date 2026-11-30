@@ -47,3 +47,10 @@ def test_public_query_builder_keeps_privacy_filters_and_binds_filters_as_paramet
     assert "ROUND(i.latitude::numeric, 4)" in text
     assert params["district"] == "Surat" and params["scenario"] == "CYCLONE"
     assert (params["x1"], params["y1"], params["x2"], params["y2"]) == (72.0, 21.0, 73.0, 22.0)
+
+
+def test_public_query_builder_binds_the_row_limit_and_defaults_to_200():
+    query, params = build_public_incident_query()
+    assert "LIMIT %(limit)s" in query.as_string(None)
+    assert params["limit"] == 200
+    assert build_public_incident_query(limit=50)[1]["limit"] == 50

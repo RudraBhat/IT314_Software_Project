@@ -23,6 +23,7 @@
   * `district` *(optional string)*: Filter by Gujarat district (e.g. `Ahmedabad`, `Surat`)
   * `scenario` *(optional string)*: `cyclone`, `industrial_fire`, `urban_flooding`
   * `bbox` *(optional string)*: `min_lon,min_lat,max_lon,max_lat`
+  * `limit` *(optional integer, 1–1000, default 200)*: Maximum incidents returned, newest `verified_at` first. Without it only the 200 most recently verified incidents are returned; pass `limit=1000` to get up to 1,000.
 * **Response (200 OK):**
 ```json
 [
@@ -43,7 +44,7 @@
   * No reporter identity, citizen contact info, or raw free-text fields are exposed.
   * Coordinates are rounded to 4 decimal places (~11 meters).
 * **Errors:**
-  * `422 VALIDATION_FAILED`: Invalid bounding box or parameter format.
+  * `422 VALIDATION_FAILED`: Invalid bounding box or parameter format, or `limit` outside 1–1000.
 
 ### 1.2 Public Active Campaigns
 * **Path:** `GET /api/v1/public/campaigns`

@@ -262,7 +262,7 @@ def sql():
     """Direct database access for arranging and asserting state."""
     from psycopg.rows import dict_row
 
-    with psycopg.connect(TEST_DB_URL, autocommit=True, row_factory=dict_row) as conn:
+    with psycopg.connect(TEST_DB_URL, autocommit=True, row_factory=dict_row, connect_timeout=15) as conn:
         yield conn
 
 

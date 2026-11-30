@@ -173,6 +173,7 @@ coverage.xml
 .pytest_cache/
 .ruff_cache/
 cover/
+load-results/
 
 # Scratch, Patch & Audit files
 scratch/
