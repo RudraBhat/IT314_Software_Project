@@ -132,3 +132,44 @@ def test_session_count_is_capped(client, make):
         tokens.append(res.json()["refresh_token"])
     assert _refresh(client, tokens[0]).status_code == 401  # the oldest session was dropped
     assert _refresh(client, tokens[-1]).status_code == 200
+
+
+@pytest.mark.db
+def test_reuse_of_a_rotated_token_is_audited_against_the_account(client, make, sql):
+    user, login = _citizen_login(client, make)
+    old = login["refresh_token"]
+    _refresh(client, old)
+    _set(old, "revoked")
+
+    _refresh(client, old)
+
+    entry = sql.execute(
+        "SELECT result, entity_type, rationale FROM audit_logs "
+        "WHERE entity_id = %s AND action = 'REFRESH_TOKEN_REUSE'", (user["user_id"],)).fetchone()
+    assert (entry["result"], entry["entity_type"]) == ("DENIED", "user")
+    assert "session was revoked" in entry["rationale"]
+
+
+@pytest.mark.db
+def test_a_locked_account_cannot_refresh_until_the_lock_has_passed(client, make, sql):
+    user, login = _citizen_login(client, make)
+    lock = "UPDATE user_auth SET locked_until = now() + make_interval(mins => %s) WHERE user_id = %s"
+    sql.execute(lock, (-1, user["user_id"]))
+    refreshed = _refresh(client, login["refresh_token"])
+    assert refreshed.status_code == 200
+
+    sql.execute(lock, (10, user["user_id"]))
+    res = _refresh(client, refreshed.json()["refresh_token"])
+
+    assert res.status_code == 401 and res.json()["error"]["code"] == "SESSION_EXPIRED"
+
+
+@pytest.mark.db
+def test_a_refresh_reports_the_role_and_the_new_idle_window(client, make):
+    _, login = _citizen_login(client, make)
+
+    body = _refresh(client, login["refresh_token"]).json()
+
+    idle = sessions.limits_for("NORMAL_USER").idle.total_seconds()
+    assert body["role"] == "NORMAL_USER"
+    assert idle - 5 <= body["refresh_expires_in"] <= idle

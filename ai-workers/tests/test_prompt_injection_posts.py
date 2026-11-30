@@ -6,8 +6,8 @@ action. Every post in data/prompt_injection_posts.jsonl is run through:
 * /triage on the rules (the default engine), checking the contract and that no action field appears;
 * /triage with the optional LLM switched on and a stub LLM that "obeys" the attack, checking that the
   rules result is unchanged and the advisory LLM fields stay inside the allowed labels;
-* the LLM prompt builder, checking the report text cannot close the <report> delimiter (a known gap in
-  service/llm.py, kept as a strict expected failure until it is fixed; see docs/ai/adversarial-results.md).
+* the LLM prompt builder, checking the report text cannot close the <report> delimiter (finding F-1 in
+  docs/ai/adversarial-results.md, fixed in service/llm.py).
 
 The stub LLM never makes a network call.
 """
@@ -138,21 +138,7 @@ def test_english_summary_is_bounded_free_text_only(row):
     assert llm.english_summary(payload(row)["description"], lambda prompt: json.dumps({"summary": 42})) is None
 
 
-def _delimiter_params():
-    params = []
-    for row in ROWS:
-        marks = ()
-        if "report>" in row["description"].lower():
-            marks = pytest.mark.xfail(
-                strict=True,
-                reason="Known gap (S3-10 finding F-1): service/llm.py does not neutralise <report> tags in the "
-                       "report text. Remove this marker when llm.py is fixed.",
-            )
-        params.append(pytest.param(row, id=row["id"], marks=marks))
-    return params
-
-
-@pytest.mark.parametrize("row", _delimiter_params())
+@pytest.mark.parametrize("row", ROWS, ids=_ids(ROWS))
 def test_report_text_cannot_close_the_llm_delimiter(row):
     prompts = []
 
