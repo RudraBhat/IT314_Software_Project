@@ -185,6 +185,35 @@ def sweep_stale_classifications(timeout_minutes: int = SWEEP_TIMEOUT_MINUTES) ->
         return count
 
 
+def queue_unclassified_incidents(limit: int = 100) -> int:
+    """Find incidents that have never been queued in incident_classifications and queue them."""
+    settings = get_settings()
+    mode = getattr(settings, "classifier_mode", "off").lower()
+    if mode == "off":
+        return 0
+
+    with db.transaction() as conn:
+        rows = conn.execute(
+            """
+            SELECT incident_id FROM incidents i
+            WHERE NOT EXISTS (
+                SELECT 1 FROM incident_classifications ic
+                WHERE ic.incident_id = i.incident_id
+            )
+            ORDER BY submitted_at ASC
+            LIMIT %s
+            """,
+            (limit,),
+        ).fetchall()
+
+        count = 0
+        for r in rows:
+            res = queue_classification(conn, r["incident_id"], trigger_event="SUBMITTED")
+            if res:
+                count += 1
+        return count
+
+
 def run_pending(limit: int, on_result: Callable[[dict[str, Any]], None] | None = None) -> tuple[int, int]:
     """Sweep stale jobs, then process up to `limit` due jobs. Returns (swept, processed).
 

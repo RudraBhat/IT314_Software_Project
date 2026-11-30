@@ -17,7 +17,7 @@ from app.services.classification.labels import (
 
 logger = logging.getLogger("drch.classification.clients")
 
-DEFAULT_TIMEOUT_SECONDS = 15.0
+DEFAULT_TIMEOUT_SECONDS = 45.0
 
 
 class ClassifierClientError(Exception):
@@ -90,11 +90,14 @@ def classify_text(
     - Never sent: name, phone, email, coordinates, address, landmark
     - URL: DISASTER_CLASSIFIER_URL is used as given (full /predict URL)
     """
-    # Used exactly as configured, as ingestion's _classify_with_indicbert does, so one value works for both.
+    # Target /predict endpoint, tolerating both base URLs and explicit endpoint paths
     url = endpoint_url or get_settings().disaster_classifier_url
     if not url:
         logger.debug("Text classifier URL not configured; skipping text classification")
         return None
+
+    if not url.rstrip("/").endswith("/predict"):
+        url = f"{url.rstrip('/')}/predict"
 
     # Scrub PII strictly before transmission
     scrubbed = str(scrub_pii(description)).strip()
