@@ -376,8 +376,9 @@ def list_my_team_requests(
     """Backup requests on the responder's team's dispatches, with the dispatcher's decision once made.
 
     Open requests come first, then newest first. Requests are visible to the whole team, not only the
-    member who filed them. A team never sees another team's requests: they are matched through the
-    dispatches the team is assigned to.
+    member who filed them, and stay visible after the dispatch completes. A team never sees another
+    team's requests, even when both teams share one dispatch: a request is matched to the team through
+    the member who filed it, not through the dispatch.
     """
     if not get_settings().database_url:
         raise database_unavailable()
@@ -389,9 +390,8 @@ def list_my_team_requests(
                    tr.decision_rationale, tr.decided_at, tr.created_at
             FROM team_requests tr
             JOIN dispatch_orders d ON d.dispatch_id = tr.dispatch_id
-            WHERE EXISTS (
-                SELECT 1 FROM resource_assignments ra
-                WHERE ra.dispatch_id = d.dispatch_id AND ra.resource_id = %(team_id)s
+            WHERE tr.requested_by IN (
+                SELECT m.user_id FROM field_team_members m WHERE m.resource_id = %(team_id)s
             )
               AND (%(status)s = 'ALL' OR tr.status = %(status)s)
             ORDER BY (tr.status = 'OPEN') DESC, tr.created_at DESC
@@ -416,13 +416,26 @@ def field_request_team(
     """Field responder requests specialized reinforcement or backup units.
 
     A team cannot have two open requests for the same capability on one dispatch (409
-    DUPLICATE_OPEN_REQUEST); once a dispatcher has decided, a new request is allowed.
+    DUPLICATE_OPEN_REQUEST); once a dispatcher has decided, a new request is allowed. The check is per
+    team: another team on the same dispatch may still ask for the same capability.
     """
     with db.transaction() as conn:
         dispatch = _get_verified_team_dispatch(conn, principal, dispatch_id)  # also locks the dispatch row
         if conn.execute(
-            "SELECT 1 FROM team_requests WHERE dispatch_id = %s AND lower(required_capability) = lower(%s) AND status = 'OPEN'",
-            (dispatch_id, body.required_capability.strip()),
+            """
+            SELECT 1 FROM team_requests tr
+            WHERE tr.dispatch_id = %(dispatch_id)s
+              AND lower(tr.required_capability) = lower(%(capability)s)
+              AND tr.status = 'OPEN'
+              AND tr.requested_by IN (
+                  SELECT m.user_id FROM field_team_members m WHERE m.resource_id = %(team_id)s
+              )
+            """,
+            {
+                "dispatch_id": dispatch_id,
+                "capability": body.required_capability.strip(),
+                "team_id": principal.team_resource_id,
+            },
         ).fetchone():
             raise ApiError(
                 409,

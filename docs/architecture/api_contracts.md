@@ -624,7 +624,7 @@ Recovers jobs left `RUNNING` for more than 10 minutes (re-queued, or `FAILED` on
 * **Errors:**
   * `422 VALIDATION_FAILED`: `required_capability` missing or `note` exceeds 1000 characters.
   * `404 NOT_FOUND`: Dispatch not found or not assigned to caller's team.
-  * `409 DUPLICATE_OPEN_REQUEST`: the team already has an open request for the same capability (compared ignoring case and surrounding spaces) on this dispatch. Once a dispatcher has decided it, a new request is allowed.
+  * `409 DUPLICATE_OPEN_REQUEST`: the team already has an open request for the same capability (compared ignoring case and surrounding spaces) on this dispatch. Once a dispatcher has decided it, a new request is allowed. Another team assigned to the same dispatch is not blocked by it.
   * `429 RATE_LIMITED`: more than 20 backup requests in an hour from the same client.
 
 #### 5.6.1 My Team's Backup Requests
@@ -649,7 +649,7 @@ Recovers jobs left `RUNNING` for more than 10 minutes (re-queued, or `FAILED` on
   }
 ]
 ```
-* **Visibility:** requests on dispatches the caller's team is assigned to, so every member of a team sees what a teammate asked, and a team never sees another team's requests. A request stays visible after the dispatch completes. Open requests come first, then newest first.
+* **Visibility:** requests filed by any member of the caller's team, so every member of a team sees what a teammate asked, and a team never sees another team's requests, even when both teams are assigned to the same dispatch. A request whose filer's account was deleted no longer appears. A request stays visible after the dispatch completes. Open requests come first, then newest first.
 * **Privacy:** the response does not name the dispatcher who decided, and `decision_rationale` and `decided_at` are null until a decision is made.
 * **Errors:** `422` for an invalid `status` or `limit`, `401`/`403` for anyone who is not a signed-in field responder.
 

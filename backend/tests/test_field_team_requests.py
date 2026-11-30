@@ -118,6 +118,33 @@ def test_the_whole_team_sees_the_requests_but_other_teams_do_not(client, make):
     assert [i["required_capability"] for i in _mine(client, leader)] == ["boat"]
 
 
+def test_teams_sharing_one_dispatch_neither_see_nor_block_each_others_requests(client, make):
+    alpha = make.field_team_user(callsign="Alpha-1")
+    bravo = make.field_team_user(callsign="Bravo-1")
+    dispatch = make.field_dispatch(alpha, status="DISPATCHED")
+    make.conn.execute(  # a dispatch can hold several teams: put Bravo on Alpha's dispatch too
+        """
+        INSERT INTO resource_assignments (dispatch_id, resource_id, quantity, assigned_by)
+        VALUES (%s, %s, 1, %s)
+        """,
+        (dispatch["dispatch_id"], bravo["resource_id"], dispatch["created_by"]),
+    )
+
+    _ask(client, alpha, dispatch["dispatch_id"], "boat", note="Alpha's private note")
+    assert _mine(client, bravo) == []  # Bravo does not see Alpha's request or its note
+
+    _ask(client, bravo, dispatch["dispatch_id"], "BOAT")  # Alpha's open boat request does not block Bravo
+    assert [i["required_capability"] for i in _mine(client, bravo)] == ["BOAT"]
+    assert [i["note"] for i in _mine(client, alpha)] == ["Alpha's private note"]
+
+    again = client.post(
+        f"{FIELD}/dispatches/{dispatch['dispatch_id']}/team-requests",
+        headers=alpha["headers"],
+        json={"required_capability": "boat"},
+    )
+    assert again.status_code == 409 and again.json()["error"]["code"] == "DUPLICATE_OPEN_REQUEST"  # still per team
+
+
 def test_a_request_stays_visible_after_the_dispatch_is_completed(client, make):
     field = make.field_team_user()
     dispatch = make.field_dispatch(field, status="DISPATCHED")
