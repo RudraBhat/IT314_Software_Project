@@ -317,6 +317,13 @@ The configured scheduler targets a 15-minute cadence. Local development uses the
 
 Recovers jobs left `RUNNING` for more than 10 minutes (re-queued, or `FAILED` once they have used all three attempts), then classifies due `QUEUED` jobs. Citizen submissions, information replies and photo uploads queue a job when `CLASSIFIER_MODE` is `shadow` or `live` and start it straight after the response; this endpoint, called every 15 minutes by `.github/workflows/classification-sweep.yml`, picks up anything left over. Results are advisory and stored only in `incident_classifications`; no incident field is changed. `python -m app.cli classify-pending --limit N` does the same from the command line.
 
+### 4.1.2 Report Classification for Dispatchers
+* **Path:** `GET /api/v1/dm/incidents/{incident_id}/classification`
+* **Auth:** MFA-verified `DISASTER_MGMT` staff session (same guard as `/dm/incidents/{id}/ai-recommendations`).
+* **Response (200 OK):** `{"current": {...} | null, "history": [...], "advisory_notice": "..."}`. `current` is the `is_current` row, or `null` when nothing has been queued (for example `CLASSIFIER_MODE=off`); `history` lists every version, newest first. Each item has `classification_id`, `version`, `is_current`, `status`, `trigger_event`, `attempts`, `error_code`, `user_label`, `final_label`, `label_source`, `model_confidence`, `confidence_level`, `margin`, `agreement`, `human_review_required`, `review_reasons`, `mapped_scenario` (lower case, `null` when `UNDETERMINED`), `fused_probabilities`, `text_result`, `image_results`, `models_used`, the review fields (`reviewed_label`, `reviewed_at`, `reviewed_by_name`, `review_note`), `created_at` and `completed_at`.
+* **Errors:** `404 NOT_FOUND` when the incident does not exist.
+* Read-only and advisory: it never changes the incident. The DM incident page shows it in the **Report classification** card.
+
 ### 4.2 Raw Signals Queue (DM Workspace)
 * **Path:** `GET /api/v1/dm/signals`
 * **Auth:** Staff Session (`DISASTER_MGMT`)

@@ -14,18 +14,30 @@ permissions:
 
 jobs:
   trigger:
-    name: Wake Backend & Trigger Classification Sweep
+    name: Wake Backend & Trigger Classification Sweep (${{ matrix.environment }})
     runs-on: ubuntu-latest
-    environment: staging
+    # One job per Render backend. Each GitHub environment holds that backend's URL and its own
+    # CLASSIFIER_SWEEP_TOKEN; a backend without both secrets is skipped with a warning.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - environment: staging
+            url_secret: STAGING_BACKEND_URL
+          - environment: production
+            url_secret: PROD_BACKEND_URL
+    environment: ${{ matrix.environment }}
     timeout-minutes: 15
     steps:
       - name: Wake backend, then trigger classification sweep
         env:
-          BASE: ${{ secrets.STAGING_BACKEND_URL }}
+          BASE: ${{ secrets[matrix.url_secret] }}
           TOKEN: ${{ secrets.CLASSIFIER_SWEEP_TOKEN }}
+          ENV_NAME: ${{ matrix.environment }}
+          URL_SECRET: ${{ matrix.url_secret }}
         run: |
           if [ -z "$BASE" ] || [ -z "$TOKEN" ]; then
-            echo '::warning::staging secrets STAGING_BACKEND_URL or CLASSIFIER_SWEEP_TOKEN missing';
+            echo "::warning::$ENV_NAME secrets $URL_SECRET or CLASSIFIER_SWEEP_TOKEN missing";
             exit 0;
           fi
 
