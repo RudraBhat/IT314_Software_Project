@@ -123,6 +123,51 @@ def test_language_routing(text, label):
     assert needs.detect_language(text)["label"] == label
 
 
+@pytest.mark.parametrize(
+    ("text", "label"),
+    [
+        ("pani ghusi gayu ghar ma", "gu_roman"),  # "ghar" and "gaya" are used in both languages
+        ("Local update: underpass pase vehicles fasai gaya che", "gu_roman"),
+        ("Earthquake ke jhatke feel hue Delhi NCR me, koi nuksaan ki khabar nahi", "hi_roman"),
+        ("पुणे में पूर आला आहे, मदत हवी", "UNKNOWN"),  # Marathi in Devanagari is not Hindi
+        ("पुणे में भारी बारिश हो रही है", "hi"),
+        ("Hey mate, the meeting is at par level", "en"),
+    ],
+)
+def test_language_routing_shared_words_and_marathi(text, label):
+    assert needs.detect_language(text)["label"] == label
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # Negation reports that there is no rescue or medical need.
+        ("No one is trapped, all residents were rescued safely", set()),
+        ("Nobody injured, no casualties reported", set()),
+        ("The family isn't trapped anymore", set()),
+        ("कोई फंसा नहीं है", set()),
+        ("કોઈને ઈજા નથી", set()),
+        # ...but a negated supply is still a need, and a later "nahi" does not cancel an earlier rescue request.
+        ("No ambulance yet, 3 people injured near the bridge", {"medical_help"}),
+        ("2 log phanse hai, koi madad nahi aayi", {"search_and_rescue"}),
+        # "डूब" / "ડૂબ" is submerged for roads and drowning only next to a person.
+        ("सड़कें पानी में डूब गईं, यातायात बंद", set()),
+        ("રસ્તા પાણીમાં ડૂબી ગયા છે", set()),
+        ("नदी में दो लोग डूबे", {"search_and_rescue"}),
+        ("તળાવમાં બાળક ડૂબી ગયો", {"search_and_rescue"}),
+        # "વરસાદ પડી" is rain falling, not a fallen house.
+        ("ઘરે પહોંચ્યા, વરસાદ પડી રહ્યો છે", set()),
+        ("ભારે વરસાદથી મકાન પડી ગયું", {"shelter"}),
+        # "running" is a cue only as "running out / low / short".
+        ("Water running into homes in Vejalpur", set()),
+        ("We are running out of drinking water", {"water"}),
+    ],
+)
+def test_negation_submerged_rain_and_running_guards(text, expected):
+    found = {tag for tag, item in needs.needs_from_lexicon(text).items() if item["candidate_for_review"]}
+    assert found == expected
+
+
 def test_every_need_maps_to_values_the_project_already_stores():
     assert set(needs.NEED_TO_AID_TYPE) == set(needs.NEED_TAGS)
     assert set(needs.NEED_TO_AID_TYPE.values()) <= ALLOWED_AID_TYPES

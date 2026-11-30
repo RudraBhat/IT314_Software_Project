@@ -209,7 +209,7 @@ Flood water entering a building, or a road closed by water, is not tagged as a w
 
 The texts are synthetic and the labels are Claude's. **Rudra should re-check the labels and the Hindi and Gujarati words.** CI (`models/text_model/testing/test_needs_check.py`) fails if any label no longer matches its row, or if the check-set score drops below 0.90 (0.85 for any single language).
 
-**Language routing,** checked on Dhruvil's labelled multilingual files (synthetic): Hindi and Gujarati script 100% correct; Romanised Hindi 98% on his training file and 63% on his test file; Romanised Gujarati 63% and 40%. A misrouted Romanised post is treated as English. This only means the English model is also tried: the word list covers all five languages, so the post's Romanised need words are still found.
+**Language routing,** checked on Dhruvil's labelled multilingual files (synthetic): Hindi and Gujarati script 100% correct; Romanised Hindi 98% on his training file and 63% on his test file; Romanised Gujarati 63% and 40%. After the review fixes (words used in both languages such as "ghar" and "gaya" count for both, more common Romanised words, and Marathi in Devanagari routed to `UNKNOWN`) the same files give Romanised Hindi 99% and 83%, Romanised Gujarati 98% and 82%, English still 100%. These later numbers are **not independent**: the added words were chosen by looking at misrouted rows of these same files. `needs_evaluation.json` still holds the earlier numbers until `evaluate_needs.py` is re-run with the English data downloaded. A misrouted Romanised post is treated as English. This only means the English model is also tried: the word list covers all five languages, so the post's Romanised need words are still found.
 
 ### Limits
 
@@ -217,6 +217,7 @@ The texts are synthetic and the labels are Claude's. **Rudra should re-check the
 - Typos inside need words ("khavaan", "relief cmap") are not matched.
 - **The Hindi and Gujarati words need review by a native speaker before release.**
 - Words such as "food" also appear in non-emergency news ("food prices"). Ingestion asks only after the classifier, and skips confident `Non-Disaster` posts, to limit this.
+- Review guards: for search and rescue and medical help only, negation ("no one is trapped", "nobody injured", "no injuries", "कोई फंसा नहीं", "કોઈને ઈજા નથી") and finished rescues ("rescued safely") give no tag; for water, food and shelter a negation is the need itself ("no water"). "डूब" / "ડૂબ" counts as drowning only next to a person (roads "डूब गईं" are submerged). A partner word right after a rain word is ignored ("વરસાદ પડી", it is raining, is not a fallen house). "running" is a need cue only in "running out / low / short".
 - Not handled: urgency, quantities ("for 40 families"), location, and double negatives: "there is no shortage of water" is tagged `water`.
 
 ## Limits before operational use

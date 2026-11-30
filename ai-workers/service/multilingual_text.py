@@ -68,12 +68,21 @@ _HI_ROMAN_MARKERS = frozenset({
     "hua", "hui", "kar", "karo", "karna", "chahiye", "chaiye", "mera", "meri", "hum", "humein", "yahan", "wahan",
     "abhi", "bahut", "log", "ghar", "sab", "kuch", "baadh", "badh", "bachao", "madad", "zarurat", "jarurat",
     "ke", "ki", "ka", "ko", "se", "tha", "thi", "the", "kal", "jaldi", "par",
+    # Common in Hinglish disaster posts ("jhatke feel hue", "koi nuksaan ki khabar nahi", "gaon me alert").
+    "hue", "diya", "diye", "wale", "wala", "gaon", "chale", "jao", "kab", "jhatke", "nuksaan", "nuksan", "khabar",
+    "wajah", "barish", "baarish", "toofan", "tufaan", "aaj", "lage", "koi", "upar",
 })
 _GU_ROMAN_MARKERS = frozenset({
     "che", "chhe", "chhu", "nathi", "ane", "ma", "maa", "thi", "kem", "chho", "hatu", "hati", "hata", "thayu",
     "thai", "gayu", "gai", "aavyu", "avyu", "amne", "amara", "mane", "tame", "tamne", "badha", "ahiya", "tya",
     "varsad", "vavazodu", "joie", "joiye", "jaruri", "moklo", "bachavo", "fasaya", "nu", "ni", "no", "ne",
     "pan", "aaje", "kale", "jaldi", "par",
+    # Words shared with Hindi in Gujarati posts ("ghar ma", "fasai gaya che", "koi nathi").
+    "ghar", "gaya", "gaye", "koi", "upar",
+    # Common in Gujarati disaster posts ("pase", "najik", "loko", "sudhi", "kyare", "bhukamp na aanchka").
+    "na", "najik", "pase", "loko", "kari", "sudhi", "mate", "rahya", "pachhi", "pachi", "kahyu", "thay", "bandh",
+    "kyare", "gam", "aavi", "aavta", "lagya", "niche", "dariya", "kinara", "bhukamp", "aanchka", "jagya", "osarya",
+    "pheravayu", "padi", "thata", "bharata", "bharayu", "fasai",
 })
 _SHARED = _HI_ROMAN_MARKERS & _GU_ROMAN_MARKERS
 _HI_ONLY = _HI_ROMAN_MARKERS - _SHARED
@@ -82,6 +91,13 @@ _GU_ONLY = _GU_ROMAN_MARKERS - _SHARED
 _ENGLISH_COLLISIONS = frozenset({"the", "no", "to", "par", "pan", "ma", "ne", "ka", "hi", "ki", "kar", "log"})
 ROMAN_MIN_MARKERS = 2
 ROMAN_MIN_RATIO = 0.15
+
+# Marathi is also written in Devanagari ("पूर आला आहे, मदत हवी"). It is not a supported language, so a Devanagari
+# post with more Marathi than Hindi function words is UNKNOWN rather than Hindi.
+_MR_MARKERS = frozenset({"आहे", "आहेत", "आला", "आली", "आले", "झाला", "झाली", "झाले", "हवी", "हवे", "नाही", "आणि",
+                         "मध्ये", "आम्ही", "आम्हाला", "करा", "होते", "पूर"})
+_HI_MARKERS = frozenset({"है", "हैं", "में", "नहीं", "और", "का", "की", "के", "को", "से", "था", "थी", "गया", "गई",
+                         "रहा", "रही", "चाहिए", "हम", "भी"})
 
 
 def detect_language(text: str) -> dict[str, Any]:
@@ -93,7 +109,13 @@ def detect_language(text: str) -> dict[str, Any]:
     gujarati = sum("઀" <= ch <= "૿" for ch in letters)
     latin = sum(ch.isascii() for ch in letters)
     if devanagari + gujarati > 0 and devanagari + gujarati >= latin:
-        return {"label": "gu" if gujarati >= devanagari else "hi", "method": "script"}
+        if gujarati >= devanagari:
+            return {"label": "gu", "method": "script"}
+        words = tokens(text)
+        marathi = sum(word in _MR_MARKERS for word in words)
+        if marathi >= 2 and marathi > sum(word in _HI_MARKERS for word in words):
+            return {"label": "UNKNOWN", "method": "unsupported_language"}
+        return {"label": "hi", "method": "script"}
     if latin < len(letters) * 0.5:
         return {"label": "UNKNOWN", "method": "unsupported_script"}
     words = [token for token in tokens(text) if token.isascii()]
@@ -126,7 +148,7 @@ NEED_CUE_WINDOW = 6
 _NEED_CUES = (
     # en
     "need", "needs", "needed", "require", "required", "no", "without", "shortage", "short", "lack", "send",
-    "please", "pls", "plz", "help", "running", "sos", "urgent", "urgently",
+    "please", "pls", "plz", "help", "sos", "urgent", "urgently",
     # hi
     "चाहिए", "चाहिये", "ज़रूरत", "जरूरत", "जरुरत", "नहीं", "कमी", "खत्म", "ख़त्म", "भेजो", "भेजें", "भेजिए", "मदद",
     "दिलाओ", "पहुंचाओ",
@@ -240,12 +262,21 @@ _NEED_LEXICON: dict[str, dict] = {
         "alone": (
             "trapped", "stranded", "rescue", "stuck", "missing", "buried", "unaccounted", "drown", "marooned",
             "ndrf", "sdrf",
-            "फंसे", "फँसे", "फंसा", "फंसी", "बचाओ", "बचाव", "रेस्क्यू", "लापता", "डूब", "मलबे",
-            "phanse", "fanse", "bachao", "lapata", "laapata", "doobe", "dube", "malbe",
-            "ફસાયા", "ફસાયેલા", "ફસાઈ", "બચાવો", "બચાવ", "રેસ્ક્યૂ", "રેસ્ક્યુ", "=ગુમ", "ડૂબ", "કાટમાળ",
+            "फंसे", "फँसे", "फंसा", "फंसी", "बचाओ", "बचाव", "रेस्क्यू", "लापता", "मलबे",
+            "phanse", "fanse", "bachao", "lapata", "laapata", "malbe",
+            "ફસાયા", "ફસાયેલા", "ફસાઈ", "બચાવો", "બચાવ", "રેસ્ક્યૂ", "રેસ્ક્યુ", "=ગુમ", "કાટમાળ",
             "fasaya", "fasayela", "fasai", "bachavo", "katmal",
         ),
         "pairs": [
+            # "डूब" / "ડૂબ" also means submerged ("सड़कें डूब गईं", roads went under water): it counts only next to
+            # a person ("दो लोग डूबे", "બાળક ડૂબી ગયો").
+            (
+                ("डूब", "ડૂબ", "doobe", "dube", "doob", "dubi", "dubya"),
+                ("लोग", "लोगों", "व्यक्ति", "बच्चा", "बच्चे", "बच्ची", "आदमी", "महिला", "युवक", "किसान", "मछुआरे",
+                 "લોકો", "વ્યક્તિ", "બાળક", "બાળકો", "યુવક", "માણસ", "મહિલા", "ખેડૂત", "માછીમાર",
+                 "log", "logon", "loko", "vyakti", "bachcha", "bachche", "balak", "yuvak", "manas", "person", "people",
+                 "child", "children", "man", "woman", "boy", "girl"),
+            ),
             # Asking for a boat ("બોટ મોકલી શકે?", "नाव भेजें", "boat arrange kar sakta").
             (
                 ("boat", "boats", "બોટ", "હોડી", "नाव", "नौका", "naav", "hodi"),
@@ -325,17 +356,79 @@ def _matches(token: str, words: tuple[str, ...]) -> bool:
     return False
 
 
+# Negation, used only for search and rescue and medical help: "no one is trapped", "nobody injured",
+# "no injuries", "कोई फंसा नहीं", "કોઈને ઈજા નથી" report that there is *no* need. For water, food and shelter a
+# negation is itself the need ("no water", "पानी नहीं"), so those tags never use it.
+_NEGATABLE_TAGS = frozenset({"search_and_rescue", "medical_help"})
+_NOT = frozenset({"not", "never", "isn", "wasn", "weren", "aren"})
+_COPULA = frozenset({"be", "been", "being", "get", "got", "is", "are", "was", "were", "reported"})
+_NOBODY = frozenset({"nobody", "none", "noone"})
+_NO_NOUN = ("injur", "casualt", "death", "fatalit")  # "no injuries", "no casualties", "no deaths"
+_INDIC_ANYONE = _nfc(("कोई", "koi", "કોઈ"))
+_INDIC_NOT = _nfc(("नहीं", "नही", "નથી", "nahi", "nahin", "nathi"))
+# "rescued safely", "evacuated safe": the rescue is over.
+_SAFELY = frozenset({"safely", "safe"})
+# Words for rain: in "વરસાદ પડી રહ્યો છે" (it is raining) "પડી" means fell as rain, not a fallen house.
+_RAIN = _nfc(("વરસાદ", "varsad", "बारिश", "barish", "baarish", "rain", "rains"))
+# "running" is a need cue only as "running out", "running low" or "running short", never "water running into homes".
+_RUNNING_CUE_NEXT = frozenset({"out", "low", "short"})
+
+
+def _is_negated(words: list[str], i: int) -> bool:
+    # "isn't" and "wasn't" tokenise as "isn", "t": drop the "t" so "isn't trapped" reads as "isn trapped".
+    dropped = sum(1 for word in words[:i] if word == "t")
+    words = [word for k, word in enumerate(words) if not (word == "t" and k < i)]
+    i -= dropped
+    before = words[max(0, i - 4): i]
+    token = words[i]
+    if i >= 1 and words[i - 1] in _NOT:
+        return True
+    if i >= 2 and words[i - 2] in _NOT and words[i - 1] in _COPULA:
+        return True
+    if any(word in _NOBODY for word in before):
+        return True
+    if any(before[k] == "no" and before[k + 1] == "one" for k in range(len(before) - 1)):
+        return True
+    if i >= 1 and words[i - 1] == "no" and token.startswith(_NO_NOUN):
+        return True
+    anyone_before = any(_matches(word, _INDIC_ANYONE) for word in words[max(0, i - 3): i])
+    return anyone_before and any(_matches(word, _INDIC_NOT) for word in words[i + 1: i + 4])
+
+
+def _resolved(words: list[str], i: int) -> bool:
+    return words[i].isascii() and words[i].endswith("ed") and any(word in _SAFELY for word in words[i + 1: i + 4])
+
+
+def _cue_positions(words: list[str]) -> list[int]:
+    positions = []
+    for i, token in enumerate(words):
+        if _matches(token, _NEED_CUES) or (
+            token == "running" and i + 1 < len(words) and words[i + 1] in _RUNNING_CUE_NEXT
+        ):
+            positions.append(i)
+    return positions
+
+
+def _pair_found(words: list[str], i: int, items, partners) -> bool:
+    if not _matches(words[i], items):
+        return False
+    for j in range(max(0, i - NEED_CUE_WINDOW), min(len(words), i + NEED_CUE_WINDOW + 1)):
+        if j != i and _matches(words[j], partners) and not (j >= 1 and _matches(words[j - 1], _RAIN)):
+            return True
+    return False
+
+
 def needs_from_lexicon(text: str) -> dict[str, dict[str, Any]]:
     """Return every NEED_TAGS entry as CANDIDATE_FOR_REVIEW (with evidence words) or LOW_SIGNAL."""
     words = tokens(text)
-    cue_positions = [i for i, token in enumerate(words) if _matches(token, _NEED_CUES)]
+    cue_positions = _cue_positions(words)
     result: dict[str, dict[str, Any]] = {}
     for tag in NEED_TAGS:
         lexicon = _NEED_LEXICON[tag]
         evidence: list[str] = []
         for i, token in enumerate(words):
-            nearby = [words[j] for j in range(max(0, i - NEED_CUE_WINDOW), min(len(words), i + NEED_CUE_WINDOW + 1))
-                      if j != i]
+            if tag in _NEGATABLE_TAGS and (_is_negated(words, i) or _resolved(words, i)):
+                continue
             blocked = lexicon["block"] and any(
                 _matches(other, lexicon["block"]) for other in words[max(0, i - 3): i + 4] if other != token
             )
@@ -347,10 +440,7 @@ def needs_from_lexicon(text: str) -> dict[str, dict[str, Any]]:
                 0 < abs(i - j) <= NEED_CUE_WINDOW for j in cue_positions
             ):
                 evidence.append(token)
-            elif any(
-                _matches(token, items) and any(_matches(other, partners) for other in nearby)
-                for items, partners in lexicon["pairs"]
-            ):
+            elif any(_pair_found(words, i, items, partners) for items, partners in lexicon["pairs"]):
                 evidence.append(token)
         unique = list(dict.fromkeys(evidence))[:4]
         result[tag] = {
