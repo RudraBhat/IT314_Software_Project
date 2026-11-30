@@ -317,6 +317,13 @@ The configured scheduler targets a 15-minute cadence. Local development uses the
 
 Recovers jobs left `RUNNING` for more than 10 minutes (re-queued, or `FAILED` once they have used all three attempts), then classifies due `QUEUED` jobs. Citizen submissions, information replies and photo uploads queue a job when `CLASSIFIER_MODE` is `shadow` or `live` and start it straight after the response; this endpoint, called every 15 minutes by `.github/workflows/classification-sweep.yml`, picks up anything left over. Results are advisory and stored only in `incident_classifications`; no incident field is changed. `python -m app.cli classify-pending --limit N` does the same from the command line.
 
+### 4.1.2 Report Classification for Dispatchers
+* **Path:** `GET /api/v1/dm/incidents/{incident_id}/classification`
+* **Auth:** MFA-verified `DISASTER_MGMT` staff session (same guard as `/dm/incidents/{id}/ai-recommendations`).
+* **Response (200 OK):** `{"current": {...} | null, "history": [...], "advisory_notice": "..."}`. `current` is the `is_current` row, or `null` when nothing has been queued (for example `CLASSIFIER_MODE=off`); `history` lists every version, newest first. Each item has `classification_id`, `version`, `is_current`, `status`, `trigger_event`, `attempts`, `error_code`, `user_label`, `final_label`, `label_source`, `model_confidence`, `confidence_level`, `margin`, `agreement`, `human_review_required`, `review_reasons`, `mapped_scenario` (lower case, `null` when `UNDETERMINED`), `fused_probabilities`, `text_result`, `image_results`, `models_used`, the review fields (`reviewed_label`, `reviewed_at`, `reviewed_by_name`, `review_note`), `created_at` and `completed_at`.
+* **Errors:** `404 NOT_FOUND` when the incident does not exist.
+* Read-only and advisory: it never changes the incident. The DM incident page shows it in the **Report classification** card.
+
 ### 4.2 Raw Signals Queue (DM Workspace)
 * **Path:** `GET /api/v1/dm/signals`
 * **Auth:** Staff Session (`DISASTER_MGMT`)
@@ -983,6 +990,33 @@ When `DISASTER_CLASSIFIER_URL` is configured, the ingestion worker sends each ne
 * **Stored classifier result:** The signal API includes `ai_details.classification` with `prediction`, `is_disaster`, `confidence`, and `probabilities`. `is_disaster` is false only for `Non-Disaster`; all four disaster classes are retained as positive classifier results. The raw prediction is preserved even where it does not map exactly to a DRCH operational scenario. A compatible, confident `Flood` or `Cyclone` may also populate the existing `ai_label`; the `Fire` class remains generic and is not silently relabeled as industrial fire.
 * **Processing bounds:** At most 50 new or changed GNEWS/BLUESKY signals are sent per ingestion run. A failed request leaves the signal stored and available for review; the attempted signal is not automatically retried. The existing `/triage` service remains separate and is used only when `DISASTER_CLASSIFIER_URL` is unset.
 * **Scope:** This classifier stage determines the broad disaster class only. It does not assign priority, verify an incident, cluster signals, or dispatch resources. `Non-Disaster` remains stored with `is_disaster: false`; the field lets a later pipeline stage distinguish it from disaster candidates. All predictions are advisory.
+
+### 8.2.2 Help-Need Tags for Ingested Text (`POST /analyze-needs`, owner: Rudra)
+* **Purpose:** the classifier above says *whether* a post is about a disaster; this says *what people ask for*. It tags five needs (`water`, `food`, `shelter`, `medical_help`, `search_and_rescue`) in English, Hindi, Gujarati and Romanised Hindi and Gujarati, so a dispatcher can open an aid need (DM-FR-19) or pick a team capability. It is advisory only: it never creates an aid need, an incident or a dispatch.
+* **Auth:** Optional `Authorization: Bearer <AI_TRIAGE_TOKEN>` when the worker token is configured (same as `/triage`).
+* **Request body:** `{"description": "<text, 1 to 4000 characters>"}`.
+* **Response (200 OK, always; no model file is needed):**
+```json
+{
+  "status": "EXPERIMENTAL_ADVISORY",
+  "human_review_required": true,
+  "language": {"label": "hi", "method": "script"},
+  "needs": {
+    "water": {"status": "CANDIDATE_FOR_REVIEW", "candidate_for_review": true, "evidence_terms": ["पानी"], "source": "word_list"},
+    "food": {"status": "CANDIDATE_FOR_REVIEW", "candidate_for_review": true, "evidence_terms": ["खाना"], "source": "word_list"},
+    "shelter": {"status": "LOW_SIGNAL", "candidate_for_review": false, "evidence_terms": [], "source": "word_list"},
+    "medical_help": {"status": "LOW_SIGNAL", "candidate_for_review": false, "evidence_terms": [], "source": "word_list"},
+    "search_and_rescue": {"status": "CANDIDATE_FOR_REVIEW", "candidate_for_review": true, "evidence_terms": ["फंसे"], "source": "word_list"}
+  },
+  "summary": {"language": "hi", "needs": ["water", "food", "search_and_rescue"], "aid_types": ["FOOD", "RESCUE_GEAR", "WATER"], "team_capabilities": ["search_and_rescue"], "english_model_used": false},
+  "not_trained": ["scenario", "urgency", "location", "event_time", "disaster_relevance"]
+}
+```
+* **`language.label`:** `en`, `hi`, `gu`, `hi_roman`, `gu_roman` or `UNKNOWN`, decided by script and common Romanised words.
+* **Sources:** `word_list` (all five languages) or `english_model` (English posts only, when `TEXT_MODEL_DIR` holds the trained English model; it adds need heads the word list missed).
+* **Mapping (applied again by the backend, not trusted from the reply):** `water` → `WATER`, `food` → `FOOD`, `medical_help` → `MEDICAL`, `shelter` → `BLANKETS`, `search_and_rescue` → `RESCUE_GEAR` (`aid_needs.aid_type`); `medical_help` → `medical_first_aid`, `shelter` → `shelter_management`, `search_and_rescue` → `search_and_rescue` (S3-14 team capability groups).
+* **In ingestion:** need tags always follow classification, so `AI_NEEDS_URL` has an effect only together with `DISASTER_CLASSIFIER_URL` or `AI_TRIAGE_URL`. On its own it neither tags nor marks a signal as attempted. When it is set with one of them, each GNEWS/BLUESKY signal in the 50-per-run queue is sent after the classifier, unless the classifier said `Non-Disaster` at or above `AI_LOW_CONFIDENCE_THRESHOLD`. The backend stores only the fixed tags in `ai_details.needs`: `{"tags", "aid_types", "team_capabilities", "evidence_terms", "sources", "language", "advisory": true}`. `ai_label` and the classifier result are not changed. A failed request stores nothing extra.
+* **Quality:** measured on the event-held-out English test event in [`docs/ai/reports/text_model/needs_evaluation.json`](../ai/reports/text_model/needs_evaluation.json); unmeasured in the other four languages. See [ai/text-model.md](../ai/text-model.md).
 
 ### 8.3 AI Service Health
 * **Path:** `GET /health`

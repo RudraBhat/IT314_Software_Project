@@ -106,6 +106,56 @@ def test_cannot_decide_on_unavailable_recommendation(client, make):
     assert r.status_code == 409 and r.json()["error"]["code"] == "NO_RECOMMENDATION"
 
 
+def test_classification_returns_current_version_and_history(client, make, sql):
+    staff = make.staff()
+    inc = make.incident()
+    url = f"{BASE}/incidents/{inc['incident_id']}/classification"
+
+    empty = client.get(url, headers=staff["headers"])
+    assert empty.status_code == 200, empty.text
+    assert empty.json()["current"] is None and empty.json()["history"] == []
+
+    sql.execute(
+        """
+        INSERT INTO incident_classifications
+            (incident_id, version, is_current, status, trigger_event, input_hash, user_label)
+        VALUES (%s, 1, FALSE, 'FAILED', 'SUBMITTED', %s, 'FLOOD')
+        """,
+        (inc["incident_id"], "a" * 64),
+    )
+    sql.execute(
+        """
+        INSERT INTO incident_classifications
+            (incident_id, version, is_current, status, trigger_event, input_hash, user_label,
+             final_label, label_source, model_confidence, confidence_level, margin, agreement,
+             human_review_required, review_reasons, mapped_scenario, fused_probabilities)
+        VALUES (%s, 2, TRUE, 'COMPLETED', 'PHOTO_ADDED', %s, 'FLOOD',
+                'FLOOD', 'FUSED', 0.812, 'HIGH', 0.640, 'AGREE',
+                FALSE, '{}', 'URBAN_FLOODING', '{"FLOOD": 0.812, "FIRE": 0.05, "CYCLONE": 0.088, "OTHER": 0.05}')
+        """,
+        (inc["incident_id"], "b" * 64),
+    )
+
+    body = client.get(url, headers=staff["headers"]).json()
+    assert [item["version"] for item in body["history"]] == [2, 1]
+    current = body["current"]
+    assert current["version"] == 2 and current["final_label"] == "FLOOD"
+    assert current["mapped_scenario"] == "urban_flooding"
+    assert current["model_confidence"] == 0.812 and current["human_review_required"] is False
+    assert "input_hash" not in current
+    # Advisory only: reading it never touches the incident.
+    row = sql.execute("SELECT scenario, version FROM incidents WHERE incident_id = %s", (inc["incident_id"],)).fetchone()
+    assert row == {"scenario": "URBAN_FLOODING", "version": 1}
+
+
+def test_classification_needs_dm_staff_and_an_existing_incident(client, make):
+    inc = make.incident()
+    assert client.get(f"{BASE}/incidents/{inc['incident_id']}/classification").status_code == 401
+    staff = make.staff()
+    missing = client.get(f"{BASE}/incidents/00000000-0000-0000-0000-000000000000/classification", headers=staff["headers"])
+    assert missing.status_code == 404
+
+
 def test_scrub_pii_removes_contact_details_before_ai_calls():
     from app.services.ai_provider import scrub_pii
 

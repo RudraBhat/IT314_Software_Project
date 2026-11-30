@@ -90,6 +90,7 @@ class Settings:
     bluesky_search_enabled: bool = False
     bluesky_search_url: str = ""
     disaster_classifier_url: str | None = None
+    ai_needs_url: str | None = None
     ai_image_service_url: str | None = None
     classifier_mode: str = "off"
     classifier_sweep_token: str | None = None
@@ -159,6 +160,7 @@ def get_settings() -> Settings:
         bluesky_search_enabled=_bool("BLUESKY_SEARCH_ENABLED", False),
         bluesky_search_url=os.getenv("BLUESKY_SEARCH_URL", "").strip(),
         disaster_classifier_url=os.getenv("DISASTER_CLASSIFIER_URL") or None,
+        ai_needs_url=os.getenv("AI_NEEDS_URL") or None,
         ai_image_service_url=os.getenv("AI_IMAGE_SERVICE_URL") or None,
         classifier_mode=_classifier_mode(),
         classifier_sweep_token=os.getenv("CLASSIFIER_SWEEP_TOKEN") or None,

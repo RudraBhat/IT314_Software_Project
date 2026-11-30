@@ -41,6 +41,22 @@ CLASSIFIER_SCENARIOS = {
     "non_disaster": None,
 }
 SOCIAL_SIGNAL_SOURCES = {"BLUESKY", "GNEWS"}
+# Help needs from POST /analyze-needs (ai-workers/service/multilingual_text.py). The classifier says whether a
+# post is a disaster; this says what people ask for. The mapping is kept here, not trusted from the service,
+# and uses values the platform already stores: aid_needs.aid_type (DM-FR-19) and S3-14 team capability groups.
+NEED_TO_AID_TYPE = {
+    "water": "WATER",
+    "food": "FOOD",
+    "medical_help": "MEDICAL",
+    "shelter": "BLANKETS",
+    "search_and_rescue": "RESCUE_GEAR",
+}
+NEED_TO_TEAM_CAPABILITY = {
+    "medical_help": "medical_first_aid",
+    "shelter": "shelter_management",
+    "search_and_rescue": "search_and_rescue",
+}
+NEED_LANGUAGES = {"en", "hi", "gu", "hi_roman", "gu_roman", "UNKNOWN"}
 MAX_SOCIAL_TRIAGE_PER_RUN = 50
 # Shared by the in-process worker, the protected manual endpoint, and the scheduled
 # GitHub Actions trigger. A session lock spans network fetches and writes, unlike a
@@ -220,6 +236,51 @@ def _classify_with_indicbert(
         return None, None, None
 
 
+def _confidently_not_a_disaster(details: dict[str, Any] | None, settings) -> bool:
+    """True when the classifier said Non-Disaster at or above the review threshold: no need tags then."""
+    classification = (details or {}).get("classification") or {}
+    threshold = getattr(settings, "ai_low_confidence_threshold", 0.6)
+    return classification.get("is_disaster") is False and float(classification.get("confidence") or 0) >= threshold
+
+
+def _analyze_needs(text: str, settings) -> dict[str, Any] | None:
+    """Advisory help-need tags for a signal; only fixed tags are kept and the mapping is applied locally."""
+    url = getattr(settings, "ai_needs_url", None)
+    if not url:
+        return None
+    try:
+        headers = {"Authorization": f"Bearer {settings.ai_triage_token}"} if settings.ai_triage_token else {}
+        response = httpx.post(url, json={"description": scrub_pii(text)}, headers=headers, timeout=10.0)
+        response.raise_for_status()
+        raw = response.json()
+        if not isinstance(raw, dict) or not isinstance(raw.get("needs"), dict):
+            raise TypeError("needs response was not an object")
+        tags: list[str] = []
+        evidence: dict[str, list[str]] = {}
+        sources: dict[str, str] = {}
+        for tag in NEED_TO_AID_TYPE:  # fixed order; anything else in the reply is ignored
+            item = raw["needs"].get(tag)
+            if not isinstance(item, dict) or item.get("candidate_for_review") is not True:
+                continue
+            tags.append(tag)
+            terms = item.get("evidence_terms") if isinstance(item.get("evidence_terms"), list) else []
+            evidence[tag] = [str(term)[:40] for term in terms[:4] if isinstance(term, str)]
+            sources[tag] = "english_model" if item.get("source") == "english_model" else "word_list"
+        language = (raw.get("language") or {}).get("label") if isinstance(raw.get("language"), dict) else None
+        return {
+            "tags": tags,
+            "aid_types": sorted({NEED_TO_AID_TYPE[tag] for tag in tags}),
+            "team_capabilities": sorted({NEED_TO_TEAM_CAPABILITY[tag] for tag in tags if tag in NEED_TO_TEAM_CAPABILITY}),
+            "evidence_terms": evidence,
+            "sources": sources,
+            "language": language if language in NEED_LANGUAGES else "UNKNOWN",
+            "advisory": True,
+        }
+    except (httpx.HTTPError, ValueError, TypeError, AttributeError) as exc:
+        logger.warning("Needs analysis unavailable (%s); signal remains for human review", _safe_error_message(exc))
+        return None
+
+
 def _safe_error_message(exc: Exception) -> str:
     """Keep feed URLs, response bodies and source text out of run history."""
     if isinstance(exc, httpx.HTTPStatusError):
@@ -257,6 +318,9 @@ def _set_incremental_watermark(adapter: Adapter, settings) -> None:
 def _triage_unprocessed_social_signals(sources: list[str], settings) -> int:
     """Classify a bounded queue of newly stored social signals, at most once per text version."""
     classifier_url = getattr(settings, "disaster_classifier_url", None)
+    # Need tags follow classification: AI_NEEDS_URL alone never starts the queue, so a post is never marked as
+    # attempted without a disaster label being tried, and a classifier configured later still sees it.
+    needs_url = getattr(settings, "ai_needs_url", None)
     if not sources or not settings.database_url or not (classifier_url or settings.ai_triage_url):
         return 0
     with db.transaction() as conn:
@@ -277,6 +341,10 @@ def _triage_unprocessed_social_signals(sources: list[str], settings) -> int:
             label, confidence, details = _classify_with_indicbert(row["content_text"], settings)
         else:
             label, confidence, details = _prelabel(row["content_text"], settings)
+        if needs_url and not _confidently_not_a_disaster(details, settings):
+            needs = _analyze_needs(row["content_text"], settings)
+            if needs is not None:
+                details = {**(details or {}), "needs": needs}
         with db.transaction() as conn:
             updated = conn.execute(
                 """
