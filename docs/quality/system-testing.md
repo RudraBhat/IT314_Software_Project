@@ -21,14 +21,14 @@ System testing validates the **complete, integrated ResQ platform** (Next.js BFF
 |---|---|---|---|---|
 | **BB-01** | `POST /api/v1/incidents` (Geofence) | Coordinates inside Gujarat (e.g., Porbandar `21.6417, 69.6293`) | `201 Created`, status `SUBMITTED`, district resolved | `scripts/smoke.py`, `cyclone.spec.ts` |
 | **BB-02** | `POST /api/v1/incidents` (Geofence Boundary) | Coordinates outside Gujarat (e.g., Jaipur `26.9124, 75.7873`) | `422 Unprocessable Entity`, `OUTSIDE_GUJARAT` | `scripts/smoke.py`, `cyclone.spec.ts` |
-| **BB-03** | `POST /api/v1/incidents` (Scenario Enum) | Valid: `cyclone`, `industrial_fire`, `urban_flooding`; Invalid: `earthquake` | Valid → `201`; Invalid → `422` validation error | `test_incidents.py` |
+| **BB-03** | `POST /api/v1/incidents` (Scenario Enum) | Valid: `cyclone`, `industrial_fire`, `urban_flooding`; Invalid: `earthquake` | Valid → `201`; Invalid → `422` validation error | `test_citizen_incidents.py` |
 | **BB-04** | `POST /api/v1/incidents` (Idempotency) | Replay identical `Idempotency-Key` header | Returns original incident without creating a duplicate | `scripts/smoke.py` |
-| **BB-05** | `GET /api/v1/public/incidents` (Privacy & Limit) | Unverified vs. `VERIFIED` incident; `limit=0`, `limit=1`, `limit=200`, `limit=1000`, `limit=1001` | Unverified hidden; `limit` `<1` or `>1000` → `422`; PII stripped, coords rounded to 4 decimals | `test_public_api.py`, `scripts/smoke.py` |
-| **BB-06** | `POST /api/v1/auth/login` (Lockout & MFA) | 5+ consecutive wrong passwords; valid password without TOTP for DM staff | Account temporarily locked (`429`/`423`); DM login requires TOTP challenge | `test_auth.py`, `test_refresh_tokens.py` |
-| **BB-07** | `POST /api/v1/dm/dispatches` (Resource Concurrency) | Concurrent allocation exceeding `available_qty` | Exactly one succeeds (`201`); over-allocation returns `409 RESOURCE_CONFLICT` | `test_resources.py`, `test_dispatch.py` |
-| **BB-08** | `POST /api/v1/donations` (Payment Tamper & Replay) | Tampered HMAC signature; duplicate webhook delivery | Tampered → `400`/`401`, stays `PENDING`; replay → idempotent `200`, no double credit | `test_donations.py`, `test_razorpay_gateway.py` |
-| **BB-09** | `POST /api/v1/dm/staff` (Permission Boundary) | `NORMAL_USER` or DM without `SUPERVISOR` calling `/dm/staff` | `403 PERMISSION_DENIED` / `ROLE_REQUIRED` | `test_rbac_matrix.py`, `test_dm_staff.py` |
-| **BB-10** | `POST /api/v1/uploads` (File Validation) | Empty file, oversized payload, disallowed MIME type, valid JPEG/PNG | Invalid → `400`/`415`/`413`; valid → `201` with sanitized storage key | `test_uploads.py` |
+| **BB-05** | `GET /api/v1/public/incidents` (Privacy & Limit) | Unverified vs. `VERIFIED` incident; no `limit` (default 200), `limit=2`, `limit=0`, `limit=1001` | Unverified hidden; PII stripped, coords rounded to 4 decimals; `limit` caps the rows returned; `limit` `<1` or `>1000` → `422` | Privacy: `test_public_api.py`, `scripts/smoke.py`. Limit: `test_public_api.py::test_public_incidents_limit_parameter_and_bounds` (added by #221) |
+| **BB-06** | `POST /api/v1/auth/login` (Lockout & MFA) | 5 consecutive wrong passwords; valid password without TOTP for DM staff | Account temporarily locked: even the correct password returns `401 INVALID_CREDENTIALS`, identical to a wrong password, so a lock is not revealed; a locked account cannot refresh; DM login requires a TOTP challenge | `test_auth.py`, `test_refresh_tokens.py` |
+| **BB-07** | `POST /api/v1/dm/incidents/{incident_id}/dispatches` (Resource Concurrency) | Concurrent allocation exceeding `available_qty` | Exactly one succeeds (`201`); over-allocation returns `409 RESOURCE_CONFLICT` | `test_dispatch.py` |
+| **BB-08** | `POST /api/v1/donations/{donation_id}/verify`, `POST /api/v1/payments/webhook/{gateway_slug}` (Payment Tamper & Replay) | Tampered HMAC signature; duplicate webhook delivery; wrong amount or currency | Tampered → `400 INVALID_SIGNATURE`, donation stays `PENDING`; replay → `200` with outcome `DUPLICATE_EVENT`, no double credit; wrong amount or currency does not confirm | `test_donations.py`, `test_razorpay_gateway.py` |
+| **BB-09** | `POST /api/v1/dm/staff` (Permission Boundary) | `NORMAL_USER` or DM without `SUPERVISOR` calling `/dm/staff` | `403 ROLE_REQUIRED` (wrong role) / `403 PERMISSION_REQUIRED` (missing permission) | `test_rbac_matrix.py`, `test_dm_staff.py` |
+| **BB-10** | `POST /api/v1/me/incidents/{incident_id}/attachments` (File Validation) | Valid PNG; non-image bytes; disallowed content type; oversized file; one more than the attachment limit | Valid → `201` with metadata stripped; fake image → `415 INVALID_IMAGE`; wrong type → `415 UNSUPPORTED_MEDIA_TYPE`; oversized → `413 FILE_TOO_LARGE`; over the limit → `409 TOO_MANY_ATTACHMENTS` | `test_citizen_attachments.py`, `test_uploads.py` |
 
 ---
 
@@ -46,7 +46,7 @@ System testing validates the **complete, integrated ResQ platform** (Next.js BFF
 ### AT-02: Full Operational Dispatch & Field Execution Lifecycle
 - **Preconditions:** Verified incident; `AVAILABLE` field team resource assigned to an agency.
 - **Steps:**
-  1. Dispatcher inspects advisory AI triage recommendations (`triage_results`) — AI never auto-dispatches.
+  1. Dispatcher inspects advisory AI triage recommendations (`ai_recommendations`) — AI never auto-dispatches.
   2. Dispatcher creates dispatch order (`REQUESTED`) for the field team.
   3. Field responder acknowledges (`ACKNOWLEDGED`), transitions `EN_ROUTE` → `ON_SCENE` → `COMPLETED`.
   4. Dispatcher resolves (`RESOLVED`) and closes (`CLOSED`) the incident.
@@ -57,7 +57,7 @@ System testing validates the **complete, integrated ResQ platform** (Next.js BFF
 ### AT-03: Two-Way Citizen–Dispatcher Information Request
 - **Preconditions:** Submitted incident needing clarification.
 - **Steps:**
-  1. Dispatcher requests additional information (`NEEDS_INFO`).
+  1. Dispatcher requests additional information (`NEEDS_INFORMATION`).
   2. Citizen views the dispatcher's question on their dashboard and submits a reply.
   3. Incident returns to verification queue; backend refusals display inline without losing form state.
 - **Status:** Automated & Passing (`frontend/e2e/citizen-information-reply.spec.ts`).
