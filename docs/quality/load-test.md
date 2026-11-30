@@ -75,6 +75,7 @@ Four explicit architectural hypotheses were evaluated against measurements:
 - **Hypothesis**: `GET /api/v1/public/incidents` hardcoded `LIMIT 1000`, causing heavy JSON serialization bottlenecks.
 - **Finding**: With 3,125 verified incidents seeded, every public map fetch pulled 1,000 database rows and serialized ~250 KB of JSON payloads per request. Under 300 VUs, this saturated 100% of container CPU on Pydantic validation and JSON encoding, elevating p95 response time to **423.6 ms** (max 1,334 ms).
 - **Resolution**: Introduced a bounded query parameter `limit: Annotated[int, Query(ge=1, le=1000)] = 200`. Default map requests now fetch 200 recent verified incidents (~50 KB payload), reducing serialization overhead by 80% while allowing clients requiring full archives to specify `?limit=1000`. Verified with unit test `test_public_incidents_limit_parameter_and_bounds` (commit `6475c24`, Fixes #220).
+- **Trade-off**: The citizen public map (`frontend/src/services/citizenApi.ts`) calls this endpoint without `limit`, so it shows only the 200 most recently verified incidents instead of up to 1,000. Older verified incidents are still reachable with `?district=`, `?scenario=`, `?bbox=` or `?limit=1000`. Keeping 200 as the default is backed by the re-run in section 5.1, where a 1,000-row default failed every spike SLO.
 
 ---
 
@@ -96,6 +97,26 @@ The table below contrasts the baseline performance during a **300 Virtual User t
 | **Dispatcher Console p95** | 319.7 ms | **35.5 ms** | **-88.9%** |
 | **Backend Container Peak Memory** | 113.7 MiB | **88.5 MiB** | **-22.2%** |
 | **Checks Passed** | 100.00% | 100.00% | 100.00% |
+
+### 5.1 Re-run: 200-row vs. 1,000-row default (2026-11-30)
+
+The `load` and `spike` profiles were run again on the same harness with only the `limit` default changed. Everything else was identical: 1.0 CPU / 512 MB backend, `WEB_CONCURRENCY=1`, the same seed data, and k6 0.54.0 (the `grafana/k6` image) on the stack's Docker network. This was a different, Windows Docker Desktop host from the original run, so absolute latencies are higher than in sections 5 and 6. Compare the 200 and 1,000 columns with each other, not with those tables.
+
+| Metric (p95) | Load, default 200 | Load, default 1,000 | Spike, default 200 | Spike, default 1,000 |
+|---|:---:|:---:|:---:|:---:|
+| Requests / throughput | 5,065 / 21.8 req/s | 5,010 / 21.5 req/s | 7,683 / 47.0 req/s | 5,585 / 34.5 req/s |
+| Error rate / checks passed | 0.00% / 100% | 0.00% / 100% | 0.00% / 100% | 0.00% / 100% |
+| Public | 29 ms | 58 ms | 821 ms | 3,492 ms |
+| Citizen read | 22 ms | 45 ms | 978 ms | 3,797 ms |
+| Citizen write | 37 ms | 71 ms | 1,071 ms | 3,657 ms |
+| Dispatcher | 49 ms | 59 ms | 923 ms | 3,524 ms |
+| Backend peak CPU / RAM | 71.5% / 143 MiB | 100.8% / 144 MiB | 102.1% / 147 MiB | 101.7% / 161 MiB |
+| SLOs | All passed | All passed | Public and citizen read missed | All four latency SLOs missed |
+
+- Both defaults pass the `load` profile, but a 1,000-row default doubles public p95 and already saturates the single CPU at 50 virtual users.
+- Under the 300-user spike, the 1,000-row default is about 4x slower for every user type and completes 27% fewer requests. The public map's serialisation cost delays the whole worker, not only map readers.
+- On this host the 200-row default also missed the public (821 ms) and citizen read (978 ms) p95 SLOs during the spike. So the spike figures in sections 5 and 6 (p95 under 40 ms) were not reproduced here. A single 1.0 CPU worker reaches its limit at a 300-user spike, and more CPU or `WEB_CONCURRENCY` would be needed to meet the SLOs there.
+- Decision: keep `limit=200` as the default.
 
 ---
 
