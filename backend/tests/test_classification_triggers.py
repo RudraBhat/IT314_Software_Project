@@ -8,9 +8,11 @@ from fastapi import BackgroundTasks
 from fastapi.testclient import TestClient
 
 from app.routers.citizen import (
+    _CITIZEN_BACKLOG_LIMIT,
     _queue_classification_safely,
     _schedule_classification,
     _store_attachment,
+    process_pending_classifications,
     run_classification,
 )
 from main import app
@@ -40,6 +42,7 @@ def test_sweep_endpoint_rejects_invalid_token():
 def test_sweep_endpoint_accepts_valid_token_header():
     with (
         patch("app.routers.internal.get_settings") as mock_settings,
+        patch("app.services.classification.worker.queue_unclassified_incidents", return_value=0),
         patch("app.services.classification.worker.sweep_stale_classifications", return_value=3),
         patch("app.services.classification.worker.run_classification", side_effect=[{"status": "COMPLETED"}, None]),
     ):
@@ -58,6 +61,7 @@ def test_sweep_endpoint_accepts_valid_token_header():
 def test_sweep_endpoint_accepts_bearer_auth():
     with (
         patch("app.routers.internal.get_settings") as mock_settings,
+        patch("app.services.classification.worker.queue_unclassified_incidents", return_value=0),
         patch("app.services.classification.worker.sweep_stale_classifications", return_value=0),
         patch("app.services.classification.worker.run_classification", return_value=None),
     ):
@@ -81,6 +85,7 @@ def test_cli_classify_pending(capsys):
 
     args = argparse.Namespace(limit=5)
     with (
+        patch("app.services.classification.worker.queue_unclassified_incidents", return_value=0),
         patch("app.services.classification.worker.sweep_stale_classifications", return_value=1),
         patch("app.services.classification.worker.run_classification", side_effect=[
             {"classification_id": uuid.uuid4(), "status": "COMPLETED", "final_label": "FLOOD"},
@@ -141,13 +146,15 @@ def test_queue_failure_is_contained_in_a_savepoint():
 
 
 def test_background_task_runs_the_queued_classification_not_the_incident():
-    """The background task must receive the classification id that was queued."""
+    """The background task must run the queued classification id, then backfill and drain a capped backlog."""
     tasks = BackgroundTasks()
     job_id = uuid.uuid4()
     _schedule_classification(tasks, job_id)
-    assert len(tasks.tasks) == 1
+    assert len(tasks.tasks) == 2
     assert tasks.tasks[0].func is run_classification
     assert tasks.tasks[0].args == (job_id,)
+    assert tasks.tasks[1].func is process_pending_classifications
+    assert tasks.tasks[1].args == (_CITIZEN_BACKLOG_LIMIT,)
 
 
 def test_no_background_task_when_nothing_was_queued():
