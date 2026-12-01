@@ -208,10 +208,23 @@ def queue_unclassified_incidents(limit: int = 100) -> int:
 
         count = 0
         for r in rows:
-            res = queue_classification(conn, r["incident_id"], trigger_event="SUBMITTED")
-            if res:
-                count += 1
+            try:
+                with conn.transaction():
+                    res = queue_classification(conn, r["incident_id"], trigger_event="SUBMITTED")
+                    if res:
+                        count += 1
+            except Exception:
+                logger.exception("Failed to queue unclassified incident %s", r["incident_id"])
         return count
+
+
+def process_pending_classifications(limit: int = 50) -> tuple[int, int]:
+    """Queue unclassified incidents, sweep stale jobs, and run due queued jobs."""
+    try:
+        queue_unclassified_incidents(limit=limit)
+    except Exception:
+        logger.exception("Failed to backfill unclassified incidents")
+    return run_pending(limit)
 
 
 def run_pending(limit: int, on_result: Callable[[dict[str, Any]], None] | None = None) -> tuple[int, int]:

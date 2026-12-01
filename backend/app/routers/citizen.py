@@ -26,7 +26,11 @@ from app.geo import district_for, is_in_gujarat
 from app.ratelimit import rate_limit
 from app.routers.auth import _PHONE_RE
 from app.routers.auth import _check_password_policy as check_password_policy
-from app.services.classification.worker import queue_classification, run_classification
+from app.services.classification.worker import (
+    process_pending_classifications,
+    queue_classification,
+    run_classification,
+)
 from app.uploads import read_capped_body, safe_filename, sniff_image_type, strip_image_metadata
 
 logger = logging.getLogger("drch.citizen")
@@ -129,9 +133,10 @@ def _queue_classification_safely(conn, incident_id: uuid.UUID, trigger_event: st
 
 
 def _schedule_classification(background_tasks: BackgroundTasks, classification_id: uuid.UUID | None) -> None:
-    """Run the queued job after the response is sent; the scheduled sweep picks it up otherwise."""
+    """Run the queued job after the response is sent, then backfill unclassified reports and execute due queued jobs."""
     if classification_id is not None:
         background_tasks.add_task(run_classification, classification_id)
+        background_tasks.add_task(process_pending_classifications)
 
 
 @router.post("/incidents", status_code=201, dependencies=[rate_limit("report", 30, 3600)])

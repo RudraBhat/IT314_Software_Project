@@ -47,13 +47,9 @@ async def sweep_classification(
         logger.warning("Rejected unauthenticated or invalid classification sweep trigger attempt")
         raise HTTPException(status_code=401, detail="Unauthorized: invalid or missing sweep token")
 
-    def _execute_sweep(batch_limit: int) -> tuple[int, int]:
-        from app.services.classification.worker import queue_unclassified_incidents, run_pending
+    from app.services.classification.worker import process_pending_classifications
 
-        queue_unclassified_incidents(limit=batch_limit)
-        return run_pending(batch_limit)
-
-    swept, processed = await run_in_threadpool(_execute_sweep, limit)
+    swept, processed = await run_in_threadpool(process_pending_classifications, limit)
     return ClassificationSweepResponse(
         reset_count=swept,
         processed_count=processed,

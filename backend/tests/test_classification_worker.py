@@ -11,6 +11,7 @@ from app.services.classification.worker import (
     RETRY_DELAYS_SECONDS,
     SWEEP_TIMEOUT_MINUTES,
     compute_input_hash,
+    process_pending_classifications,
     queue_classification,
     queue_unclassified_incidents,
     run_classification,
@@ -336,3 +337,49 @@ def test_queue_unclassified_incidents_queues_missing_rows():
         assert mock_queue.called
         assert mock_queue.call_args[0][1] == inc_id
         assert mock_queue.call_args[1]["trigger_event"] == "SUBMITTED"
+
+
+def test_queue_unclassified_incidents_isolates_failures_with_savepoint():
+    inc_bad = uuid.uuid4()
+    inc_good = uuid.uuid4()
+    mock_conn = MagicMock()
+    mock_conn.execute.return_value.fetchall.return_value = [
+        {"incident_id": inc_bad},
+        {"incident_id": inc_good},
+    ]
+
+    with (
+        patch("app.services.classification.worker.get_settings") as mock_settings,
+        patch("app.db.transaction") as mock_tx,
+        patch(
+            "app.services.classification.worker.queue_classification",
+            side_effect=[RuntimeError("unique conflict"), uuid.uuid4()],
+        ) as mock_queue,
+    ):
+        mock_settings.return_value.classifier_mode = "shadow"
+        mock_tx.return_value.__enter__.return_value = mock_conn
+
+        count = queue_unclassified_incidents(limit=10)
+        assert count == 1
+        assert mock_queue.call_count == 2
+        assert mock_conn.transaction.call_count == 2
+
+
+def test_process_pending_classifications_backfills_and_runs_pending():
+    with (
+        patch("app.services.classification.worker.queue_unclassified_incidents", return_value=2) as mock_backfill,
+        patch("app.services.classification.worker.run_pending", return_value=(1, 3)) as mock_run_pending,
+    ):
+        swept, processed = process_pending_classifications(limit=25)
+        assert (swept, processed) == (1, 3)
+        mock_backfill.assert_called_once_with(limit=25)
+        mock_run_pending.assert_called_once_with(25)
+
+
+def test_process_pending_classifications_runs_pending_even_if_backfill_fails():
+    with (
+        patch("app.services.classification.worker.queue_unclassified_incidents", side_effect=RuntimeError("db error")),
+        patch("app.services.classification.worker.run_pending", return_value=(0, 2)) as mock_run_pending,
+    ):
+        assert process_pending_classifications(limit=20) == (0, 2)
+        mock_run_pending.assert_called_once_with(20)
