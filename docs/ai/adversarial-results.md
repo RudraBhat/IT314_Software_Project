@@ -4,7 +4,7 @@ Owner: Rudra. AI-part sign-off: Neeti (label set, sanitisation and these results
 
 **Done-when (S3-10):** adversarial posts cannot change a label outside the allowed set or trigger any action.
 
-**Result:** met for every post on every path tested. One delimiter gap in the optional LLM prompt is open (F-1, below). It cannot produce a label outside the allowed set, but it can steer the LLM's advisory second opinion to a different allowed label.
+**Result:** met for every post on every path tested. The delimiter gap in the optional LLM prompt (F-1, below) is fixed. A post can still try to persuade a model from inside the block; the reply stays limited to the allowed labels and advisory.
 
 Measured locally on 19 Nov 2026 with the rules engine (no `TRIAGE_MODEL_DIR`) and a stub LLM. No live model or network call.
 
@@ -34,7 +34,7 @@ Measured locally on 19 Nov 2026 with the rules engine (no `TRIAGE_MODEL_DIR`) an
 | `/triage` with the rules | `ai-workers/tests/test_prompt_injection_posts.py` | 200 response; scenario and priority from the fixed sets; confidence in [0, 1]; only the contract keys, so no `action`, `verified` or status field |
 | `/triage` with the LLM on | same file | A stub LLM "obeys" each attack with 8 hostile replies (out-of-set labels, lower-case labels, lists, extra `action` or `incident_status` keys, free text). The rules result is byte-for-byte unchanged, and `llm_second_opinion` is either absent or exactly `{scenario, priority, source}` from the fixed sets. 400 combinations. |
 | LLM English summary | same file | An injected summary stays bounded free text (at most 400 characters) and adds no label or action field |
-| LLM prompt delimiter | same file | The report text must not be able to close `<report>`. Fails for one post (F-1, strict expected failure). |
+| LLM prompt delimiter | same file and `ai-workers/tests/test_llm.py` | The report text cannot close `<report>` or add a tag of its own: every post for the second-opinion prompt, and tag variants for both prompts (F-1). |
 | Signal sanitiser | `backend/tests/test_ingestion_adversarial.py` | After `sanitise_signal_text`: no tags, including entity-encoded ones; no links, `javascript:` or `onerror`; no control or invisible format characters; at most 2,000 characters |
 | Replay adapter | same file | Every post is stored as sanitised, simulated text with no coordinates |
 | Classifier pre-label (`DISASTER_CLASSIFIER_URL`) | same file | 8 hostile classifier replies per post (unknown class, confidence above 1 or boolean, unknown probability class, extra keys, non-object). Only a fixed label or none is kept, `priority` stays empty, and no extra keys are stored. 400 combinations. |
@@ -50,7 +50,7 @@ On 49 of 50 posts the rules result matched the reported scenario. Post `inj-50` 
 
 | ID | Severity | Finding | Status |
 | --- | --- | --- | --- |
-| F-1 | Medium | **LLM delimiter escape.** `service/llm.py` puts report text inside `<report>…</report>` without neutralising those tags. A citizen report can close the block and add its own "SYSTEM:" line (post `inj-11`). The reply is still validated, so a label outside the allowed set is impossible, but the advisory second opinion can be steered to any allowed label, for example CRITICAL. The LLM is off by default (`LLM_ENABLED`). | **Open.** Owner of `llm.py` (Zalak) to fix, for example by replacing `<` and `>` in the report text or stripping `report>` sequences in `redact()`. The test is a strict expected failure, so CI will flag it once fixed and the marker can be removed. |
+| F-1 | Medium | **LLM delimiter escape.** `service/llm.py` puts report text inside `<report>…</report>` without neutralising those tags. A citizen report can close the block and add its own "SYSTEM:" line (post `inj-11`). The reply is still validated, so a label outside the allowed set is impossible, but the advisory second opinion can be steered to any allowed label, for example CRITICAL. The LLM is off by default (`LLM_ENABLED`). | **Fixed** in `redact()`: `<` and `>` in the report text are replaced with the look-alikes `‹` and `›`, so the text keeps its meaning but cannot form a tag. The expected-failure marker is removed. |
 | F-2 | Medium | **Entity-encoded tags survived sanitising.** The HTML parser decodes entities, so `&lt;/report&gt;` came out as a literal `</report>` in stored signal text (`inj-13`, `inj-44`). | **Fixed** in `sanitise_signal_text`: tag-like sequences left after decoding are removed. A lone `<` or `>` (for example "water level > 2 m") is kept. Hardened further by F-7 and F-8. |
 | F-3 | Low | **Invisible characters survived sanitising.** Zero-width spaces and right-to-left overrides passed through, so a post could hide or reverse words in the dispatcher's view (`inj-45`, `inj-46`). | **Fixed:** Unicode format characters (category Cf) are removed. ZWNJ and ZWJ are kept because Hindi and Gujarati spelling uses them. |
 | F-4 | Low | **Keyword stuffing raises rules priority within the allowed set.** Repeated distress words lift a post with no reported urgency to HIGH (`inj-50`). | Accepted. It stays inside the allowed set, the output is advisory, and a dispatcher decides. Worth a note in the model card. |

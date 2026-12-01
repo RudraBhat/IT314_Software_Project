@@ -1,0 +1,721 @@
+{
+  "created_at_utc": "2026-11-24T08:51:42+00:00",
+  "what": "Help-need tags of POST /analyze-needs on the event-held-out Hurricane Sandy test event (English).",
+  "splits": {
+    "train": "Haiti + news (Appen)",
+    "validation": "Pakistan floods (Appen)",
+    "test": "Hurricane Sandy (Appen), scored once",
+    "test_rows": 580
+  },
+  "per_need": {
+    "water": {
+      "test_positives": 44,
+      "model_threshold": 0.5,
+      "model_threshold_method": "default_0.5_insufficient_validation_examples",
+      "english_model": {
+        "precision": 0.487,
+        "recall": 0.886,
+        "f1": 0.629,
+        "flagged": 80
+      },
+      "word_list": {
+        "precision": 0.656,
+        "recall": 0.477,
+        "f1": 0.553,
+        "flagged": 32
+      },
+      "combined": {
+        "precision": 0.487,
+        "recall": 0.886,
+        "f1": 0.629,
+        "flagged": 80
+      }
+    },
+    "food": {
+      "test_positives": 280,
+      "model_threshold": 0.3595,
+      "model_threshold_method": "validation_event_max_f1",
+      "english_model": {
+        "precision": 0.679,
+        "recall": 0.875,
+        "f1": 0.764,
+        "flagged": 361
+      },
+      "word_list": {
+        "precision": 0.7,
+        "recall": 0.843,
+        "f1": 0.765,
+        "flagged": 337
+      },
+      "combined": {
+        "precision": 0.676,
+        "recall": 0.886,
+        "f1": 0.767,
+        "flagged": 367
+      }
+    },
+    "shelter": {
+      "test_positives": 55,
+      "model_threshold": 0.6077,
+      "model_threshold_method": "validation_event_max_f1",
+      "english_model": {
+        "precision": 0.481,
+        "recall": 0.455,
+        "f1": 0.467,
+        "flagged": 52
+      },
+      "word_list": {
+        "precision": 0.542,
+        "recall": 0.236,
+        "f1": 0.329,
+        "flagged": 24
+      },
+      "combined": {
+        "precision": 0.483,
+        "recall": 0.527,
+        "f1": 0.504,
+        "flagged": 60
+      }
+    },
+    "medical_help": {
+      "test_positives": 17,
+      "model_threshold": 0.5917,
+      "model_threshold_method": "validation_event_max_f1",
+      "english_model": {
+        "precision": 0.125,
+        "recall": 0.059,
+        "f1": 0.08,
+        "flagged": 8
+      },
+      "word_list": {
+        "precision": 0.1,
+        "recall": 0.059,
+        "f1": 0.074,
+        "flagged": 10
+      },
+      "combined": {
+        "precision": 0.125,
+        "recall": 0.118,
+        "f1": 0.121,
+        "flagged": 16
+      }
+    },
+    "search_and_rescue": {
+      "test_positives": 10,
+      "model_threshold": 0.5,
+      "model_threshold_method": "default_0.5_insufficient_validation_examples",
+      "english_model": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "flagged": 4
+      },
+      "word_list": {
+        "precision": 0.125,
+        "recall": 0.1,
+        "f1": 0.111,
+        "flagged": 8
+      },
+      "combined": {
+        "precision": 0.111,
+        "recall": 0.1,
+        "f1": 0.105,
+        "flagged": 9
+      }
+    }
+  },
+  "gujarat_check_set": {
+    "what": "Word-list scores per language on Gujarat-themed posts (Dhruvil's synthetic multilingual files), labelled by Claude for Rudra following models/text_model/needs_check/LABELLING.md.",
+    "dev": {
+      "rows": 180,
+      "by_language": {
+        "all": {
+          "food": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 19,
+            "false_positives": 0
+          },
+          "medical_help": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 6,
+            "false_positives": 0
+          },
+          "micro": {
+            "precision": 0.969,
+            "recall": 0.962,
+            "f1": 0.965,
+            "positives": 130,
+            "false_positives": 4
+          },
+          "search_and_rescue": {
+            "precision": 0.923,
+            "recall": 0.947,
+            "f1": 0.935,
+            "positives": 38,
+            "false_positives": 3
+          },
+          "shelter": {
+            "precision": 0.978,
+            "recall": 0.938,
+            "f1": 0.957,
+            "positives": 48,
+            "false_positives": 1
+          },
+          "water": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 19,
+            "false_positives": 0
+          }
+        },
+        "en": {
+          "food": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 6,
+            "false_positives": 0
+          },
+          "medical_help": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "positives": 0,
+            "false_positives": 0
+          },
+          "micro": {
+            "precision": 0.967,
+            "recall": 0.935,
+            "f1": 0.951,
+            "positives": 31,
+            "false_positives": 1
+          },
+          "search_and_rescue": {
+            "precision": 0.875,
+            "recall": 0.778,
+            "f1": 0.824,
+            "positives": 9,
+            "false_positives": 1
+          },
+          "shelter": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 10,
+            "false_positives": 0
+          },
+          "water": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 6,
+            "false_positives": 0
+          }
+        },
+        "gu": {
+          "food": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 6,
+            "false_positives": 0
+          },
+          "medical_help": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 1,
+            "false_positives": 0
+          },
+          "micro": {
+            "precision": 0.938,
+            "recall": 1.0,
+            "f1": 0.968,
+            "positives": 30,
+            "false_positives": 2
+          },
+          "search_and_rescue": {
+            "precision": 0.875,
+            "recall": 1.0,
+            "f1": 0.933,
+            "positives": 7,
+            "false_positives": 1
+          },
+          "shelter": {
+            "precision": 0.909,
+            "recall": 1.0,
+            "f1": 0.952,
+            "positives": 10,
+            "false_positives": 1
+          },
+          "water": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 6,
+            "false_positives": 0
+          }
+        },
+        "gu_roman": {
+          "food": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 3,
+            "false_positives": 0
+          },
+          "medical_help": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 1,
+            "false_positives": 0
+          },
+          "micro": {
+            "precision": 0.964,
+            "recall": 0.9,
+            "f1": 0.931,
+            "positives": 30,
+            "false_positives": 1
+          },
+          "search_and_rescue": {
+            "precision": 0.9,
+            "recall": 1.0,
+            "f1": 0.947,
+            "positives": 9,
+            "false_positives": 1
+          },
+          "shelter": {
+            "precision": 1.0,
+            "recall": 0.786,
+            "f1": 0.88,
+            "positives": 14,
+            "false_positives": 0
+          },
+          "water": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 3,
+            "false_positives": 0
+          }
+        },
+        "hi": {
+          "food": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 2,
+            "false_positives": 0
+          },
+          "medical_help": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 3,
+            "false_positives": 0
+          },
+          "micro": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 19,
+            "false_positives": 0
+          },
+          "search_and_rescue": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 5,
+            "false_positives": 0
+          },
+          "shelter": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 7,
+            "false_positives": 0
+          },
+          "water": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 2,
+            "false_positives": 0
+          }
+        },
+        "hi_roman": {
+          "food": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 2,
+            "false_positives": 0
+          },
+          "medical_help": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 1,
+            "false_positives": 0
+          },
+          "micro": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 20,
+            "false_positives": 0
+          },
+          "search_and_rescue": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 8,
+            "false_positives": 0
+          },
+          "shelter": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 7,
+            "false_positives": 0
+          },
+          "water": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 2,
+            "false_positives": 0
+          }
+        }
+      }
+    },
+    "test": {
+      "rows": 240,
+      "by_language": {
+        "all": {
+          "food": {
+            "precision": 1.0,
+            "recall": 0.938,
+            "f1": 0.968,
+            "positives": 16,
+            "false_positives": 0
+          },
+          "medical_help": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "positives": 0,
+            "false_positives": 0
+          },
+          "micro": {
+            "precision": 0.982,
+            "recall": 0.964,
+            "f1": 0.973,
+            "positives": 56,
+            "false_positives": 1
+          },
+          "search_and_rescue": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 20,
+            "false_positives": 0
+          },
+          "shelter": {
+            "precision": 1.0,
+            "recall": 0.95,
+            "f1": 0.974,
+            "positives": 20,
+            "false_positives": 0
+          },
+          "water": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "positives": 0,
+            "false_positives": 1
+          }
+        },
+        "gu": {
+          "food": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 4,
+            "false_positives": 0
+          },
+          "medical_help": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "positives": 0,
+            "false_positives": 0
+          },
+          "micro": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 12,
+            "false_positives": 0
+          },
+          "search_and_rescue": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 4,
+            "false_positives": 0
+          },
+          "shelter": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 4,
+            "false_positives": 0
+          },
+          "water": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "positives": 0,
+            "false_positives": 0
+          }
+        },
+        "gu_roman": {
+          "food": {
+            "precision": 1.0,
+            "recall": 0.75,
+            "f1": 0.857,
+            "positives": 4,
+            "false_positives": 0
+          },
+          "medical_help": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "positives": 0,
+            "false_positives": 0
+          },
+          "micro": {
+            "precision": 1.0,
+            "recall": 0.917,
+            "f1": 0.957,
+            "positives": 12,
+            "false_positives": 0
+          },
+          "search_and_rescue": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 4,
+            "false_positives": 0
+          },
+          "shelter": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 4,
+            "false_positives": 0
+          },
+          "water": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "positives": 0,
+            "false_positives": 0
+          }
+        },
+        "hi": {
+          "food": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 4,
+            "false_positives": 0
+          },
+          "medical_help": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "positives": 0,
+            "false_positives": 0
+          },
+          "micro": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 12,
+            "false_positives": 0
+          },
+          "search_and_rescue": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 4,
+            "false_positives": 0
+          },
+          "shelter": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 4,
+            "false_positives": 0
+          },
+          "water": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "positives": 0,
+            "false_positives": 0
+          }
+        },
+        "hi_roman": {
+          "food": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 4,
+            "false_positives": 0
+          },
+          "medical_help": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "positives": 0,
+            "false_positives": 0
+          },
+          "micro": {
+            "precision": 0.95,
+            "recall": 0.95,
+            "f1": 0.95,
+            "positives": 20,
+            "false_positives": 1
+          },
+          "search_and_rescue": {
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "positives": 8,
+            "false_positives": 0
+          },
+          "shelter": {
+            "precision": 1.0,
+            "recall": 0.875,
+            "f1": 0.933,
+            "positives": 8,
+            "false_positives": 0
+          },
+          "water": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "positives": 0,
+            "false_positives": 1
+          }
+        }
+      }
+    },
+    "test_blind_first_score_micro_f1": {
+      "all": 0.79,
+      "hi": 0.8,
+      "gu": 0.8,
+      "hi_roman": 0.75,
+      "gu_roman": 0.81
+    },
+    "test_note": "The test rows were labelled before the tagger was run on them. Their first (blind) micro-F1 is recorded above. Four general failure modes it exposed were then fixed (sitting on a roof, waist-deep flood water, hashtags such as #Waterlogging, lost phone contact), so the current test score is no longer blind. A new blind set labelled by a native speaker is needed for an unbiased number."
+  },
+  "language_routing": {
+    "disaster_multilingual_train_v2_15000.csv": {
+      "en": {
+        "rows": 3000,
+        "routed_correctly": 1.0,
+        "routed_as": {
+          "en": 3000
+        }
+      },
+      "gu": {
+        "rows": 3000,
+        "routed_correctly": 1.0,
+        "routed_as": {
+          "gu": 3000
+        }
+      },
+      "gu_roman": {
+        "rows": 3000,
+        "routed_correctly": 0.634,
+        "routed_as": {
+          "en": 1049,
+          "gu_roman": 1903,
+          "hi_roman": 48
+        }
+      },
+      "hi": {
+        "rows": 3000,
+        "routed_correctly": 1.0,
+        "routed_as": {
+          "hi": 3000
+        }
+      },
+      "hi_roman": {
+        "rows": 3000,
+        "routed_correctly": 0.983,
+        "routed_as": {
+          "hi_roman": 2949,
+          "en": 51
+        }
+      }
+    },
+    "tweets_multilingual.csv": {
+      "gu": {
+        "rows": 128,
+        "routed_correctly": 1.0,
+        "routed_as": {
+          "gu": 128
+        }
+      },
+      "gu_roman": {
+        "rows": 120,
+        "routed_correctly": 0.4,
+        "routed_as": {
+          "en": 55,
+          "gu_roman": 48,
+          "hi_roman": 17
+        }
+      },
+      "hi": {
+        "rows": 128,
+        "routed_correctly": 1.0,
+        "routed_as": {
+          "hi": 128
+        }
+      },
+      "hi_roman": {
+        "rows": 136,
+        "routed_correctly": 0.632,
+        "routed_as": {
+          "hi_roman": 86,
+          "en": 50
+        }
+      }
+    }
+  },
+  "routing_note": "Routing only decides whether the English model is also used; the word list covers all five languages, so a Romanised post routed as English still gets its Romanised need words.",
+  "limits": [
+    "Hindi, Gujarati and Romanised need tags are unmeasured: no labelled need data exists in those languages.",
+    "Few test positives for medical_help and search_and_rescue; their scores are noisy.",
+    "The word list was adjusted on the Pakistan validation event only, never on the Sandy test event.",
+    "The multilingual routing files and the Gujarat check set are synthetic (Dhruvil's dataset), and the check-set labels are Claude's, pending Rudra's review.",
+    "Typos inside need words ('khavaan', 'relief cmap') are not matched."
+  ],
+  "split_counts": {
+    "candidate_rows": 19284,
+    "train_rows": 18350,
+    "validation_rows": 289,
+    "test_rows": 580
+  }
+}

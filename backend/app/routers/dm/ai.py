@@ -136,6 +136,38 @@ def list_recommendations(incident_id: uuid.UUID, principal: DMUser):
     }
 
 
+_CLASSIFICATION_SELECT = """
+SELECT c.classification_id, c.incident_id, c.version, c.is_current, c.status, c.trigger_event,
+    c.pipeline_version, c.attempts, c.error_code, c.user_label, c.final_label, c.label_source,
+    c.model_confidence::float AS model_confidence, c.confidence_level, c.margin::float AS margin,
+    c.agreement, c.human_review_required, c.review_reasons,
+    lower(c.mapped_scenario::text) AS mapped_scenario, c.fused_probabilities, c.text_result,
+    c.image_results, c.models_used, c.reviewed_label, c.reviewed_at, u.full_name AS reviewed_by_name,
+    c.review_note, c.created_at, c.completed_at
+FROM incident_classifications c LEFT JOIN users u ON u.user_id = c.reviewed_by
+"""
+
+
+@router.get("/incidents/{incident_id}/classification")
+def get_classification(incident_id: uuid.UUID, principal: DMUser):
+    """Fusion-v2 report classification (DM-FR-29): the current version and earlier ones, newest first.
+
+    Read-only and advisory: the result never changes the incident's scenario, priority or status.
+    """
+    with db.read_only() as conn:
+        if conn.execute("SELECT 1 FROM incidents WHERE incident_id = %s", (incident_id,)).fetchone() is None:
+            raise not_found("Incident")
+        items = conn.execute(
+            sql.SQL("{} WHERE c.incident_id = %s ORDER BY c.version DESC").format(sql.SQL(_CLASSIFICATION_SELECT)),
+            (incident_id,),
+        ).fetchall()
+    return {
+        "current": next((item for item in items if item["is_current"]), None),
+        "history": items,
+        "advisory_notice": "Classification is advisory. It never changes the incident; staff make every decision.",
+    }
+
+
 class AiDecision(BaseModel):
     action: Literal["ACCEPTED", "MODIFIED", "REJECTED"]
     rationale: str = Rationale

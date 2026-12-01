@@ -23,7 +23,7 @@ from app.payments import (
     is_sandbox_gateway,
     payment_config_problems,
 )
-from app.payments.base import to_minor_units
+from app.payments.base import fallback_event_id, parse_payment_entity, to_minor_units
 
 
 @pytest.fixture
@@ -189,3 +189,117 @@ def test_webhook_without_event_id_uses_a_stable_body_hash(gateway):
     body = json.dumps({"event": "payment.captured", "payload": {}}).encode()
     headers = {"X-Razorpay-Signature": _sign("webhook-secret-for-tests", body)}
     assert gateway.parse_webhook(body, headers).event_id == gateway.parse_webhook(body, headers).event_id
+
+
+# ── boundaries found by mutation testing ────────────────────────────────
+
+
+@pytest.mark.parametrize("missing", ["RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET"])
+def test_either_missing_credential_stops_an_order_before_any_request(razorpay_env, monkeypatch, missing):
+    monkeypatch.delenv(missing)
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: pytest.fail("Razorpay must not be called"))
+    get_settings.cache_clear()
+
+    with pytest.raises(ConfigError, match=missing):
+        RazorpayGateway().create_order(Decimal("10.00"), "INR", "ref")
+
+
+def test_order_request_targets_the_orders_api_with_a_timeout_and_a_short_receipt(gateway, monkeypatch):
+    sent = {}
+
+    def fake_post(url, *, auth, json, timeout):
+        sent.update(url=url, timeout=timeout, receipt=json["receipt"])
+        return httpx.Response(200, json={"id": "order_1", "amount": 1000, "currency": "INR"})
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    order = gateway.create_order(Decimal("10.00"), "INR", "r" * 50)
+
+    assert sent == {"url": "https://api.razorpay.com/v1/orders", "timeout": 10.0, "receipt": "r" * 40}
+    assert (order.amount, order.currency, order.status, order.is_sandbox) == (Decimal("10.00"), "INR", "CREATED", True)
+    assert order.raw_response == {"id": "order_1", "amount": 1000, "currency": "INR"}
+
+
+def test_the_gateway_status_is_recorded_in_upper_case(gateway, monkeypatch):
+    reply = {"id": "order_1", "amount": 1000, "currency": "inr", "status": "attempted"}
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: httpx.Response(200, json=reply))
+
+    assert gateway.create_order(Decimal("10.00"), "INR", "ref").status == "ATTEMPTED"
+
+
+@pytest.mark.parametrize("status", [400, 500])
+def test_an_error_status_is_refused_even_with_a_matching_body(gateway, monkeypatch, status):
+    reply = {"id": "order_1", "amount": 1000, "currency": "INR"}
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: httpx.Response(status, json=reply))
+
+    with pytest.raises(PaymentGatewayError, match=str(status)):
+        gateway.create_order(Decimal("10.00"), "INR", "ref")
+
+
+@pytest.mark.parametrize("reply", [
+    {"id": "order_1", "amount": 1000, "currency": "USD"},
+    {"id": "order_1", "amount": 1000},
+])
+def test_an_order_without_the_requested_currency_is_refused(gateway, monkeypatch, reply):
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: httpx.Response(200, json=reply))
+
+    with pytest.raises(PaymentGatewayError):
+        gateway.create_order(Decimal("10.00"), "INR", "ref")
+
+
+def test_verification_result_names_the_payment_it_checked(gateway):
+    good = gateway.verify_payment("order_1", "pay_1", _sign("key-secret-for-tests", "order_1|pay_1"), Decimal(1), "INR")
+    bad = gateway.verify_payment("order_1", "pay_1", "", Decimal(1), "INR")
+
+    assert (good.order_id, good.payment_id, good.error_message) == ("order_1", "pay_1", None)
+    assert (bad.verified, bad.error_message) == (False, "Razorpay signature verification failed")
+
+
+def test_webhook_without_a_configured_secret_is_a_configuration_error(razorpay_env, monkeypatch):
+    monkeypatch.delenv("RAZORPAY_WEBHOOK_SECRET")
+    get_settings.cache_clear()
+
+    with pytest.raises(ConfigError, match="RAZORPAY_WEBHOOK_SECRET"):
+        RazorpayGateway().parse_webhook(b"{}", {})
+
+
+@pytest.fixture
+def mock_gateway(monkeypatch):
+    monkeypatch.setenv("MOCK_GATEWAY_SECRET", "mock-secret-for-tests")
+    get_settings.cache_clear()
+    yield MockGateway()
+    get_settings.cache_clear()
+
+
+def test_mock_orders_and_verifications_are_labelled_sandbox_and_traceable(mock_gateway):
+    order = mock_gateway.create_order(Decimal("100.00"), "INR", "ref")
+    payment_id = mock_gateway.new_payment_id()
+    signature = mock_gateway.sign(order.order_id, payment_id, order.amount, order.currency)
+    good = mock_gateway.verify_payment(order.order_id, payment_id, signature, order.amount, order.currency)
+    bad = mock_gateway.verify_payment(order.order_id, payment_id, "", order.amount, order.currency)
+
+    assert (order.gateway_name, order.is_sandbox, order.amount, order.currency) == (
+        "MOCK_GATEWAY", True, Decimal("100.00"), "INR")
+    assert order.order_id.startswith("order_mock_")
+    assert payment_id.startswith("pay_mock_") and len(payment_id) == len("pay_mock_") + 12
+    assert (good.verified, good.order_id, good.payment_id, good.error_message) == (
+        True, order.order_id, payment_id, None)
+    assert (bad.verified, bad.error_message) == (False, "Mock gateway signature did not match")
+
+
+@pytest.mark.parametrize(("amount", "paise"), [("10.004", 1000), ("10.005", 1001), ("10.015", 1002)])
+def test_minor_units_round_half_up(amount, paise):
+    assert to_minor_units(Decimal(amount)) == paise
+
+
+@pytest.mark.parametrize("data", [[], {}, {"event": 7}])
+def test_a_webhook_body_without_an_event_name_is_refused(data):
+    with pytest.raises(InvalidWebhook):
+        parse_payment_entity("evt_1", data)
+
+
+def test_the_parsed_event_keeps_the_payload_and_a_body_hash_id():
+    data = {"event": "payment.failed", "payload": None}
+    event = parse_payment_entity("evt_1", data)
+
+    assert event.payload == data and event.order_id is None and event.is_failure
+    assert fallback_event_id(b"body") == "sha256:" + hashlib.sha256(b"body").hexdigest()

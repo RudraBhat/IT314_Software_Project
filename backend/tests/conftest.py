@@ -19,7 +19,9 @@ Fixtures:
 - campaign: An active donation campaign (ACTIVE) in donation_campaigns.
 """
 
+import itertools
 import os
+import tempfile
 import uuid
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
@@ -120,7 +122,8 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(db_marker)
 
     if DB_AVAILABLE:
-        _ensure_schema()
+        if not CLONE_PER_SESSION:  # a cloned database already has the schema and seeds
+            _ensure_schema()
         return
 
     skip = pytest.mark.skip(reason="test database not reachable (set TEST_DATABASE_URL)")
@@ -129,8 +132,55 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(skip)
 
 
+# Mutation testing runs many test sessions at once. Sharing one database makes tests fail for reasons
+# unrelated to the code under test (a false "killed" mutant), so with TEST_DB_CLONE=1 every session
+# gets its own copy of the prepared database named by TEST_DATABASE_URL.
+CLONE_PER_SESSION = DB_AVAILABLE and os.getenv("TEST_DB_CLONE") == "1"
+TEMPLATE_DB_URL = TEST_DB_URL
+_slot_lock = None
+
+
+def _claim_slot(prefix: str) -> int:
+    """Lowest number not used by another running session; released when this process ends."""
+    import fcntl  # POSIX only, like mutation testing itself
+
+    global _slot_lock
+    for slot in itertools.count():
+        handle = open(Path(tempfile.gettempdir()) / f"{prefix}-{slot}.lock", "w")  # noqa: SIM115 - held open
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            handle.close()
+            continue
+        _slot_lock = handle
+        return slot
+
+
+def _use_cloned_database() -> None:
+    global TEST_DB_URL
+    from app import db
+    from app.config import get_settings
+
+    parts = urlsplit(TEMPLATE_DB_URL)
+    template = parts.path.strip("/")
+    prefix = template.removesuffix("_test")
+    name = f"{prefix}_slot{_claim_slot(prefix)}_test"
+    with psycopg.connect(urlunsplit(parts._replace(path="/postgres")), autocommit=True) as admin:
+        admin.execute(pgsql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(pgsql.Identifier(name)))
+        admin.execute(
+            pgsql.SQL("CREATE DATABASE {} TEMPLATE {}").format(pgsql.Identifier(name), pgsql.Identifier(template))
+        )
+    TEST_DB_URL = urlunsplit(parts._replace(path=f"/{name}"))
+    # Scripts under test read these themselves; none of them may reach the shared template.
+    os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"] = TEST_DB_URL
+    db.close_pool()
+    get_settings.cache_clear()
+
+
 def pytest_configure(config):
     config.addinivalue_line("markers", "db: needs the PostgreSQL test database")
+    if CLONE_PER_SESSION:
+        _use_cloned_database()
 
 
 def pytest_terminal_summary(terminalreporter, exitstatus, config):
@@ -212,7 +262,7 @@ def sql():
     """Direct database access for arranging and asserting state."""
     from psycopg.rows import dict_row
 
-    with psycopg.connect(TEST_DB_URL, autocommit=True, row_factory=dict_row) as conn:
+    with psycopg.connect(TEST_DB_URL, autocommit=True, row_factory=dict_row, connect_timeout=15) as conn:
         yield conn
 
 

@@ -34,6 +34,10 @@ TIMEOUT_SECONDS = 15
 # Unicode-aware, linear-time pattern with no nested quantifiers; input is capped before substitution.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 _PHONE = re.compile(r"(?<!\w)\+?\d[\d\s\-]{7,}\d(?!\w)")
+# Report text sits between <report> tags in the prompts. Swapping its angle brackets for look-alike characters
+# means it cannot write a tag of its own, while "level > 2 m" still reads the same. One character for one, so
+# the length cap still holds.
+_NO_TAGS = str.maketrans({"<": "‹", ">": "›"})
 
 # A completer takes a prompt and returns the model's raw text. Tests pass a stub; production uses a provider.
 Completer = Callable[[str], str]
@@ -62,14 +66,14 @@ def is_enabled() -> bool:
 
 
 def redact(text: str) -> str:
-    """Mask contact details and cap the length before anything leaves the service."""
+    """Mask contact details, neutralise tags and cap the length before anything leaves the service."""
     if not text:
         return ""
     if len(text) > MAX_TEXT_CHARS:
         text = text[:MAX_TEXT_CHARS]
     # codeql[py/polynomial-redos] - text is bounded to MAX_TEXT_CHARS and regex contains no nested quantifiers
     cleaned = _EMAIL.sub("[email]", text)
-    return _PHONE.sub("[phone]", cleaned).strip()
+    return _PHONE.sub("[phone]", cleaned).translate(_NO_TAGS).strip()
 
 
 def _post_json(url: str, payload: dict, headers: dict[str, str]) -> dict:

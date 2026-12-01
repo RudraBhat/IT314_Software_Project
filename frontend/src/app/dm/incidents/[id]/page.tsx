@@ -9,6 +9,7 @@ import { useQuery } from "@/lib/api";
 import { formatDateTime, formatNumber, label, scenarioLabel } from "@/lib/format";
 
 import { AiPanel } from "./ai-panel";
+import { ClassificationPanel } from "./classification-panel";
 import { DecisionPanel } from "./decision-panel";
 import { DispatchPanel, MessagesPanel } from "./dispatch-panel";
 import { DuplicatesPanel } from "./duplicates-panel";
@@ -195,6 +196,7 @@ export default function IncidentPage() {
         <div className="min-w-0 space-y-6">
           <DecisionPanel incident={i} reload={reload} />
           <AiPanel incident={i} reload={reload} />
+          <ClassificationPanel incidentId={i.incident_id} />
           <DuplicatesPanel incident={i} reload={reload} />
         </div>
       </div>

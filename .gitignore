@@ -173,6 +173,7 @@ coverage.xml
 .pytest_cache/
 .ruff_cache/
 cover/
+load-results/
 
 # Scratch, Patch & Audit files
 scratch/
@@ -269,3 +270,6 @@ backups/
 models/**/outputs/
 models/image_classifier/train/model_check/
 models/text_classifier/MuRIL/muril_local_test_results/
+
+# Mutation testing output
+backend/mutants/

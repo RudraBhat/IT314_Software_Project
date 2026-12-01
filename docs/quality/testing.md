@@ -232,4 +232,25 @@ The DRCH backend includes an automated Role-Based Access Control (RBAC) matrix t
    - DM staff (`DISASTER_MGMT`) calling citizen-only endpoints (`/api/v1/me/*`, `/api/v1/incidents`) receive HTTP 403.
 4. **Staff Permission Boundaries:** For each permission-gated DM route (`DISPATCH`, `CLOSURE`, `PUBLISHER`, `MODERATOR`, `SUPERVISOR`), tests systematically verify that staff accounts lacking that specific permission receive HTTP 403 `PERMISSION_DENIED` and an immutable audit log record is created.
 
+---
+
+## 9. Mutation Testing (`docs/quality/mutation-testing.md`)
+
+Mutation testing assesses test quality and assertion depth by injecting faults across business-critical backend modules using `mutmut 3`.
+
+Detailed configuration, parallel database cloning controls, baseline versus final mutation scores, and survivor analysis are documented in:
+- [Mutation Testing Report](mutation-testing.md)
+
+---
+
+## 10. Course Quality & Verification Reports
+
+- [Static Testing Report](static-testing.md) — Ruff, mypy, Bandit, Semgrep, pip-audit, npm audit, Trivy, Gitleaks, Hadolint, Radon, Vulture
+- [Unit & White-Box Testing Report](unit-testing.md) — Branch/path coverage improvements and white-box test strategy
+- [System & Black-Box Testing Report](system-testing.md) — Equivalence partitioning, boundary value analysis, and acceptance test cases
+- [GUI & End-to-End Browser Testing Report](gui-testing.md) — Playwright Chromium browser suite (34 UI specs + 3 full-stack scenario specs)
+- [Non-Functional Testing Report](non-functional-testing.md) — Performance, security, reliability, accessibility, responsiveness, and maintainability
+
+
+
 

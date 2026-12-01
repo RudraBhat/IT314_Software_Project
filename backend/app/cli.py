@@ -314,8 +314,8 @@ def verify_audit(args) -> None:
     with db.transaction() as conn:
         valid, _count, msg = audit.verify_audit_chain(conn)
         if not valid:
-            sys.exit(f"❌ [AUDIT TAMPERING DETECTED] {msg}")
-        print(f"✅ [AUDIT INTEGRITY VERIFIED] {msg}")
+            sys.exit(f"[AUDIT TAMPERING DETECTED] {msg}")
+        print(f"[AUDIT INTEGRITY VERIFIED] {msg}")
 
 
 def purge_demo_data(args) -> None:
@@ -409,6 +409,33 @@ def load_fallback_alerts(args) -> None:
     print("Loaded 3 fallback alerts (is_fallback=TRUE)")
 
 
+def classify_pending(args: argparse.Namespace) -> None:
+    from app.services.classification.worker import queue_unclassified_incidents, run_pending
+
+    limit = getattr(args, "limit", 50)
+    include_backfill = getattr(args, "backfill", True)
+
+    if include_backfill:
+        print("Checking for unclassified existing incidents to queue...")
+        queued_count = queue_unclassified_incidents(limit=limit)
+        print(f"Queued {queued_count} unclassified existing incidents.")
+
+    count = 0
+
+    def report(res: dict) -> None:
+        nonlocal count
+        count += 1
+        print(
+            f"[{count}] Processed classification {res.get('classification_id')}: "
+            f"status={res.get('status')} label={res.get('final_label')}"
+        )
+
+    print("Sweeping stale running classifications, then processing due jobs...")
+    swept, processed = run_pending(limit, on_result=report)
+    print(f"Swept {swept} stale rows.")
+    print(f"Completed {processed} pending classifications.")
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -455,6 +482,11 @@ def main(argv: list[str] | None = None) -> None:
 
     fb_alerts = sub.add_parser("load-fallback-alerts", help="Load 3 sample alerts with is_fallback=TRUE (dev only)")
     fb_alerts.set_defaults(func=load_fallback_alerts)
+
+    classify_cmd = sub.add_parser("classify-pending", help="Run pending incident classifications and sweep stale jobs")
+    classify_cmd.add_argument("--limit", type=int, default=50, help="Maximum number of jobs to process")
+    classify_cmd.add_argument("--no-backfill", dest="backfill", action="store_false", help="Do not queue existing unclassified incidents")
+    classify_cmd.set_defaults(func=classify_pending)
 
     args = parser.parse_args(argv)
     args.func(args)

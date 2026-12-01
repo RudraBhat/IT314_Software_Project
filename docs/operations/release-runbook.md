@@ -56,6 +56,8 @@ Order: (1) create the Neon branch `backup-pre-<tag>` (see [runbook-migration.md]
 
 Cold start: Render free instances sleep. `.github/workflows/ingest-cron.yml` targets staging, calls `/api/v1/health` every 15 minutes and retries up to 9 times before ingesting, which keeps the staging backend warm. It uses `STAGING_BACKEND_URL` and the staging GitHub environment's `INGEST_TOKEN`; production is not polled by this workflow. Before a demo, open `/api/v1/health` once manually.
 
+Report classification (fusion-v2): on each backend that should classify reports, set `CLASSIFIER_MODE=shadow`, `DISASTER_CLASSIFIER_URL`, `AI_IMAGE_SERVICE_URL` and `CLASSIFIER_SWEEP_TOKEN` in Render. `.github/workflows/classification-sweep.yml` runs every 15 minutes, once per GitHub environment: `staging` (`STAGING_BACKEND_URL`) and `production` (`PROD_BACKEND_URL`). Each environment needs its own `CLASSIFIER_SWEEP_TOKEN` secret, equal to that backend's Render value. An environment missing either secret is skipped with a warning, and that backend's failed model calls are then never retried.
+
 Done when a person who did not write these steps can deploy a fresh environment in 30 minutes or less (Dhruv's timed clean-deploy run).
 
 ### Clean-deploy timing sheet (S3-12, filled in by Dhruv)
