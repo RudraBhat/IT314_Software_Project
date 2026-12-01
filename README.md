@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/Siddhcreator-1706/IT314_Software_Project/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Siddhcreator-1706/IT314_Software_Project/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/Siddhcreator-1706/IT314_Software_Project/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/Siddhcreator-1706/IT314_Software_Project/actions/workflows/codeql.yml/badge.svg?branch=main"></a>
-  <a href="#versions-and-releases"><img alt="Version: 1.0.0 planned for 30 Nov 2026" src="https://img.shields.io/badge/version-1.0.0%20(30%20Nov%202026)-0C4A75"></a>
+  <a href="#versions-and-releases"><img alt="Versioning: automatic from pull request titles" src="https://img.shields.io/badge/versioning-automatic-0C4A75"></a>
   <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-blue"></a>
   <img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white">
   <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs&logoColor=white">
@@ -317,19 +317,19 @@ Every environment variable is documented in [docs/architecture/env-variables.md]
 
 ## Versions and releases
 
-ResQ follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`). Versions are automatic: the [Release workflow](.github/workflows/release.yml) gives every merge to `main` the next patch version and publishes it on GitHub Releases with notes generated from the merged pull requests. Every merge to `main` is still deployed to staging, smoke-tested, then deployed to production.
+ResQ follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`). Versions are automatic: the [Release workflow](.github/workflows/release.yml) gives every merge to `main` a new version and publishes it on GitHub Releases with notes generated from the merged pull requests. The first is `v0.0.1`. After that the **pull request title**, a [Conventional Commit](CONTRIBUTING.md) line, decides which number goes up:
 
-| Version | What it is | How it is created |
+| Pull request title | Step | Example |
 |---|---|---|
-| `v0.0.1` | First release | Automatically, when the release workflow reaches `main` |
-| `v0.0.2`, `v0.0.3`, … | Each later merge during development | Automatically |
-| `v1.0.0-rc1` | Release candidate: final staging check of the release build | By hand, before 30 Nov 2026 (planned) |
-| **`v1.0.0`** | **The finished project, first production release** | **By hand, 30 Nov 2026 (planned)** |
-| `v1.0.1`, `v1.0.2`, … | Each merge after 1.0.0 | Automatically |
+| `type!: …`, such as `feat!:` (or a `BREAKING CHANGE:` line in the merge message) | Major | `v0.4.2` → `v1.0.0` |
+| `feat: …` | Minor | `v0.0.1` → `v0.1.0` |
+| Anything else: `fix:`, `docs:`, `ci:`, … or an unrecognised title | Patch | `v0.1.0` → `v0.1.1` |
 
-Automatic versions mark history only: they build no version-tagged images. How a release candidate or `v1.0.0` is cut:
+The title is read from the merge message GitHub writes, so keep it when merging. When several merges are released together, the biggest step wins. A breaking change moves to the next major version even before 1.0.0, so use `!` only when existing users or clients would stop working. Every merge to `main` is still deployed to staging, smoke-tested, then deployed to production.
+
+Automatic versions mark history only: they build no version-tagged images. How a release candidate (`vX.Y.Z-rcN`) or a deployable release is cut:
 1. Freeze `main`. CI and the staging smoke test must be green.
-2. Tag the commit by hand, for example `git tag -a v1.0.0 -m "Release 1.0.0"`, then `git push origin v1.0.0`.
+2. Tag the commit by hand with a version higher than the latest one, for example `git tag -a v1.0.0 -m "Release 1.0.0"`, then `git push origin v1.0.0`. Later merges continue from it.
 3. The CD workflow builds every image from that exact commit and publishes it to GHCR under the version tag. Tag builds do not deploy and do not move `latest`. The Release workflow publishes the release notes.
 4. Point the Render services at the version tag.
 

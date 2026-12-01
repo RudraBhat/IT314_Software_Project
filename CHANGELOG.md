@@ -5,9 +5,10 @@ All notable changes to ResQ, the Disaster Response Coordination Hub for Gujarat.
 The layout follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases follow
 [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
-Versions are created automatically: every merge to `main` gets the next patch version, starting at `v0.0.1`, and
-`v1.0.0` marks the finished project (see [Versions and releases](README.md#versions-and-releases)). The notes for
-each version, generated from its pull requests, are on the
+Versions are created automatically: every merge to `main` gets a new version, starting at `v0.0.1`, and the pull
+request title decides whether it is a major, minor or patch step (see
+[Versions and releases](README.md#versions-and-releases)). The notes for each version, generated from its pull
+requests, are on the
 [Releases page](https://github.com/Siddhcreator-1706/IT314_Software_Project/releases). This file is written by hand
 and summarises the larger steps.
 

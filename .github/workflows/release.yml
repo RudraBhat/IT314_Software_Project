@@ -1,9 +1,10 @@
 name: Release
 
-# Every merge to main gets the next patch version: v0.0.1 first, then v0.0.2 and so on, published on GitHub Releases
-# with notes generated from the merged pull requests. A bigger step, such as the finished project's v1.0.0, is tagged
-# by hand (docs/operations/release-runbook.md section 4); this workflow publishes its notes, and later merges
-# continue from it (v1.0.1). Tags created here use GITHUB_TOKEN, so they do not start cd.yml.
+# Every merge to main gets a new version, published on GitHub Releases with notes generated from the merged pull
+# requests. The first is v0.0.1. After that the pull request title (a Conventional Commit) decides the step, worked
+# out by scripts/next_version.py: "!" or BREAKING CHANGE is major, "feat" is minor, anything else is patch.
+# A tag can also be pushed by hand (docs/operations/release-runbook.md section 4); this workflow publishes its notes,
+# and later merges continue from it. Tags created here use GITHUB_TOKEN, so they do not start cd.yml.
 
 on:
   push:
@@ -55,7 +56,7 @@ jobs:
             exit 0
           fi
 
-          # A merge to main: create the next patch version.
+          # A merge to main: create the next version.
           released=$(git tag --points-at "$GITHUB_SHA" | grep -E "$version" || true)
           if [ -n "$released" ]; then
             echo "This commit is already released as: $released"
@@ -71,8 +72,7 @@ jobs:
               echo "$latest already includes this commit."
               exit 0
             fi
-            IFS=. read -r major minor patch <<< "${latest#v}"
-            next="v$major.$minor.$((patch + 1))"
+            next=$(python3 scripts/next_version.py --since "$latest" --until "$GITHUB_SHA")
             notes+=(--notes-start-tag "$latest")
           fi
           echo "Releasing $next"
