@@ -334,6 +334,7 @@ def test_queue_unclassified_incidents_queues_missing_rows():
 
         count = queue_unclassified_incidents(limit=10)
         assert count == 1
+        assert "FOR UPDATE OF i SKIP LOCKED" in mock_conn.execute.call_args[0][0]
         assert mock_queue.called
         assert mock_queue.call_args[0][1] == inc_id
         assert mock_queue.call_args[1]["trigger_event"] == "SUBMITTED"

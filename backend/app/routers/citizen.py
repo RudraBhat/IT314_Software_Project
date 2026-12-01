@@ -132,11 +132,14 @@ def _queue_classification_safely(conn, incident_id: uuid.UUID, trigger_event: st
         return None
 
 
+_CITIZEN_BACKLOG_LIMIT = 5
+
+
 def _schedule_classification(background_tasks: BackgroundTasks, classification_id: uuid.UUID | None) -> None:
-    """Run the queued job after the response is sent, then backfill unclassified reports and execute due queued jobs."""
+    """Run the queued job after the response is sent, then process a small batch of due backlog."""
     if classification_id is not None:
         background_tasks.add_task(run_classification, classification_id)
-        background_tasks.add_task(process_pending_classifications)
+        background_tasks.add_task(process_pending_classifications, _CITIZEN_BACKLOG_LIMIT)
 
 
 @router.post("/incidents", status_code=201, dependencies=[rate_limit("report", 30, 3600)])

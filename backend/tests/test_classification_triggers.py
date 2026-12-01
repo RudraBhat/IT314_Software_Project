@@ -8,6 +8,7 @@ from fastapi import BackgroundTasks
 from fastapi.testclient import TestClient
 
 from app.routers.citizen import (
+    _CITIZEN_BACKLOG_LIMIT,
     _queue_classification_safely,
     _schedule_classification,
     _store_attachment,
@@ -145,7 +146,7 @@ def test_queue_failure_is_contained_in_a_savepoint():
 
 
 def test_background_task_runs_the_queued_classification_not_the_incident():
-    """The background task must run the queued classification id, then backfill and drain pending jobs."""
+    """The background task must run the queued classification id, then backfill and drain a capped backlog."""
     tasks = BackgroundTasks()
     job_id = uuid.uuid4()
     _schedule_classification(tasks, job_id)
@@ -153,7 +154,7 @@ def test_background_task_runs_the_queued_classification_not_the_incident():
     assert tasks.tasks[0].func is run_classification
     assert tasks.tasks[0].args == (job_id,)
     assert tasks.tasks[1].func is process_pending_classifications
-    assert tasks.tasks[1].args == ()
+    assert tasks.tasks[1].args == (_CITIZEN_BACKLOG_LIMIT,)
 
 
 def test_no_background_task_when_nothing_was_queued():

@@ -195,12 +195,13 @@ def queue_unclassified_incidents(limit: int = 100) -> int:
     with db.transaction() as conn:
         rows = conn.execute(
             """
-            SELECT incident_id FROM incidents i
+            SELECT i.incident_id FROM incidents i
             WHERE NOT EXISTS (
                 SELECT 1 FROM incident_classifications ic
                 WHERE ic.incident_id = i.incident_id
             )
-            ORDER BY submitted_at ASC
+            ORDER BY i.submitted_at ASC
+            FOR UPDATE OF i SKIP LOCKED
             LIMIT %s
             """,
             (limit,),
