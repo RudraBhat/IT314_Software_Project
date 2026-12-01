@@ -12,6 +12,7 @@ from app.services.classification.worker import (
     SWEEP_TIMEOUT_MINUTES,
     compute_input_hash,
     queue_classification,
+    queue_unclassified_incidents,
     run_classification,
     run_pending,
     sweep_stale_classifications,
@@ -309,3 +310,29 @@ def test_run_classification_degrades_when_models_fail_after_max_attempts():
         assert "MODELS_UNAVAILABLE" in res["review_reasons"]
         assert mock_audit.called
         assert mock_audit.call_args[1]["action"] == "CLASSIFICATION_DEGRADED"
+
+
+def test_queue_unclassified_incidents_skips_when_off():
+    with patch("app.services.classification.worker.get_settings") as mock_settings:
+        mock_settings.return_value.classifier_mode = "off"
+        assert queue_unclassified_incidents() == 0
+
+
+def test_queue_unclassified_incidents_queues_missing_rows():
+    inc_id = uuid.uuid4()
+    mock_conn = MagicMock()
+    mock_conn.execute.return_value.fetchall.return_value = [{"incident_id": inc_id}]
+
+    with (
+        patch("app.services.classification.worker.get_settings") as mock_settings,
+        patch("app.db.transaction") as mock_tx,
+        patch("app.services.classification.worker.queue_classification", return_value=uuid.uuid4()) as mock_queue,
+    ):
+        mock_settings.return_value.classifier_mode = "shadow"
+        mock_tx.return_value.__enter__.return_value = mock_conn
+
+        count = queue_unclassified_incidents(limit=10)
+        assert count == 1
+        assert mock_queue.called
+        assert mock_queue.call_args[0][1] == inc_id
+        assert mock_queue.call_args[1]["trigger_event"] == "SUBMITTED"

@@ -410,9 +410,16 @@ def load_fallback_alerts(args) -> None:
 
 
 def classify_pending(args: argparse.Namespace) -> None:
-    from app.services.classification.worker import run_pending
+    from app.services.classification.worker import queue_unclassified_incidents, run_pending
 
     limit = getattr(args, "limit", 50)
+    include_backfill = getattr(args, "backfill", True)
+
+    if include_backfill:
+        print("Checking for unclassified existing incidents to queue...")
+        queued_count = queue_unclassified_incidents(limit=limit)
+        print(f"Queued {queued_count} unclassified existing incidents.")
+
     count = 0
 
     def report(res: dict) -> None:
@@ -478,6 +485,7 @@ def main(argv: list[str] | None = None) -> None:
 
     classify_cmd = sub.add_parser("classify-pending", help="Run pending incident classifications and sweep stale jobs")
     classify_cmd.add_argument("--limit", type=int, default=50, help="Maximum number of jobs to process")
+    classify_cmd.add_argument("--no-backfill", dest="backfill", action="store_false", help="Do not queue existing unclassified incidents")
     classify_cmd.set_defaults(func=classify_pending)
 
     args = parser.parse_args(argv)
