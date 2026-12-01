@@ -3,9 +3,11 @@ name: Release
 # Every merge to main gets a new version, published on GitHub Releases with notes generated from the merged pull
 # requests. The first is v0.0.1. After that the pull request title (a Conventional Commit) decides the step, worked
 # out by scripts/next_version.py: "!" or BREAKING CHANGE is major, "feat" is minor, anything else is patch.
-# v1.0.0 (the finished project) is only tagged by hand; before it, a breaking change is a minor step.
+# The team marks a breaking change only once, on the pull request that finishes the project and creates v1.0.0.
 # A tag can also be pushed by hand (docs/operations/release-runbook.md section 4); this workflow publishes its notes,
-# and later merges continue from it. Tags created here use GITHUB_TOKEN, so they do not start cd.yml.
+# and later merges continue from it. Tags created here use GITHUB_TOKEN, so they do not start cd.yml by themselves.
+# For a major release (v1.0.0) this workflow starts cd.yml on the new tag, which builds the images labelled with that
+# version; a tag build deploys nothing.
 
 on:
   push:
@@ -27,6 +29,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
+      actions: write # to start cd.yml for a major release
     steps:
       - name: Checkout repository (full history and tags)
         uses: actions/checkout@v4
@@ -78,3 +81,7 @@ jobs:
           fi
           echo "Releasing $next"
           gh release create "$next" --target "$GITHUB_SHA" --title "$next" --generate-notes "${notes[@]}"
+          if [[ "$next" == *.0.0 ]]; then
+            echo "Starting the image build for $next"
+            gh workflow run cd.yml --ref "$next"
+          fi

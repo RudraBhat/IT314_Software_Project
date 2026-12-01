@@ -76,12 +76,14 @@ Use a clean machine and dummy values. Write down every step that did not work as
 
 ## 2. Rollback tags
 
-Every release candidate is tagged `vMAJOR.MINOR.PATCH-rcN` and the final release `vMAJOR.MINOR.PATCH`, both by
-hand (section 4). Separately, [release.yml](../../.github/workflows/release.yml) gives every merge to `main` a new
+Every release candidate is tagged `vMAJOR.MINOR.PATCH-rcN` by hand (section 4); releases are named
+`vMAJOR.MINOR.PATCH`. Separately, [release.yml](../../.github/workflows/release.yml) gives every merge to `main` a new
 version, starting at `v0.0.1`; the pull request title decides whether it is a major, minor or patch step (README,
-"Versions and releases"). `v1.0.0` marks the finished project and is only tagged by hand: before it, a breaking
-change is a minor step. Those automatic versions do not start `cd.yml`, so no image carries their name: to roll back
-to one, use the `sha-<short>` images, which exist only for the components a merge changed.
+"Versions and releases"). The team's one breaking change creates `v1.0.0` automatically, and `release.yml` then starts
+`cd.yml` on that tag, which publishes all three images as `v1.0.0` without deploying them (if that run is missing,
+start it from Actions, Continuous Deployment, Run workflow, choosing the tag). Minor and patch versions do not start
+`cd.yml`, so no image carries their name: to roll back to one, use the `sha-<short>` images, which exist only for the
+components a merge changed.
 
 | Event | Images published by `cd.yml` | Deploys? |
 |---|---|---|

@@ -321,15 +321,15 @@ ResQ follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`). V
 
 | Pull request title | Step | Example |
 |---|---|---|
-| `type!: …`, such as `feat!:` (or a `BREAKING CHANGE:` line in the merge message) | Major from `v1.0.0`; minor before it | `v1.4.2` → `v2.0.0`; `v0.4.2` → `v0.5.0` |
+| `type!: …`, such as `feat!:` (or a `BREAKING CHANGE:` line in the merge message) | Major | `v0.4.2` → `v1.0.0` |
 | `feat: …` | Minor | `v0.0.1` → `v0.1.0` |
 | Anything else: `fix:`, `docs:`, `ci:`, … or an unrecognised title | Patch | `v0.1.0` → `v0.1.1` |
 
-The title is read from the merge message GitHub writes, so keep it when merging. When several merges are released together, the biggest step wins. **`v1.0.0` marks the finished project and is only tagged by hand**, so no pull request creates it. Use `!` only when existing users or clients would stop working. Every merge to `main` is still deployed to staging, smoke-tested, then deployed to production.
+The title is read from the merge message GitHub writes, so keep it when merging. When several merges are released together, the biggest step wins. **The team marks a breaking change only once**, on the pull request that finishes the project: merging it creates `v1.0.0`. Do not put `!` or `BREAKING CHANGE:` on any earlier pull request. Every merge to `main` is still deployed to staging, smoke-tested, then deployed to production.
 
-Automatic versions mark history only: they build no version-tagged images. How a release candidate (`vX.Y.Z-rcN`) or a deployable release is cut:
+Minor and patch versions mark history only: they build no version-tagged images. For the major release, `v1.0.0`, the Release workflow also starts the CD workflow on the new tag, which builds every image under that version without deploying it. How a release candidate (`vX.Y.Z-rcN`) is cut by hand:
 1. Freeze `main`. CI and the staging smoke test must be green.
-2. Tag the commit by hand with a version higher than the latest one, for example `git tag -a v1.0.0 -m "Release 1.0.0"`, then `git push origin v1.0.0`. Later merges continue from it.
+2. Tag the commit by hand with a version that does not exist yet, for example `git tag -a v1.0.0-rc1 -m "Release candidate 1"`, then `git push origin v1.0.0-rc1`.
 3. The CD workflow builds every image from that exact commit and publishes it to GHCR under the version tag. Tag builds do not deploy and do not move `latest`. The Release workflow publishes the release notes.
 4. Point the Render services at the version tag.
 

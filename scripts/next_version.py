@@ -3,12 +3,12 @@
 Used by .github/workflows/release.yml. Each pull request counts by its title, which GitHub keeps in the merge
 commit; a commit that is not a pull request merge counts by its own message. Titles follow Conventional Commits:
 
-    type!: ... or a "BREAKING CHANGE:" line   -> major   (v1.4.2 -> v2.0.0)
+    type!: ... or a "BREAKING CHANGE:" line   -> major   (v0.4.2 -> v1.0.0)
     feat: ...                                 -> minor   (v0.0.1 -> v0.1.0)
     anything else                             -> patch   (v0.1.0 -> v0.1.1)
 
-v1.0.0 marks the finished project and is only ever tagged by hand: before it, a breaking change is a minor step
-(v0.4.2 -> v0.5.0). When several changes are released together, the biggest one decides.
+The team marks a breaking change only once, on the pull request that finishes the project and creates v1.0.0.
+When several changes are released together, the biggest one decides.
 
     python scripts/next_version.py --since v0.0.1 --until HEAD
 """
@@ -49,8 +49,6 @@ def bump(version: str, level: int) -> str:
     if not match:
         raise ValueError(f"{version!r} is not a vX.Y.Z version")
     major, minor, patch = (int(part) for part in match.groups())
-    if level == MAJOR and major == 0:
-        level = MINOR  # v1.0.0 is tagged by hand
     if level == MAJOR:
         return f"v{major + 1}.0.0"
     if level == MINOR:
