@@ -321,11 +321,11 @@ ResQ follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`). V
 
 | Pull request title | Step | Example |
 |---|---|---|
-| `type!: …`, such as `feat!:` (or a `BREAKING CHANGE:` line in the merge message) | Major | `v0.4.2` → `v1.0.0` |
+| `type!: …`, such as `feat!:` (or a `BREAKING CHANGE:` line in the merge message) | Major from `v1.0.0`; minor before it | `v1.4.2` → `v2.0.0`; `v0.4.2` → `v0.5.0` |
 | `feat: …` | Minor | `v0.0.1` → `v0.1.0` |
 | Anything else: `fix:`, `docs:`, `ci:`, … or an unrecognised title | Patch | `v0.1.0` → `v0.1.1` |
 
-The title is read from the merge message GitHub writes, so keep it when merging. When several merges are released together, the biggest step wins. A breaking change moves to the next major version even before 1.0.0, so use `!` only when existing users or clients would stop working. Every merge to `main` is still deployed to staging, smoke-tested, then deployed to production.
+The title is read from the merge message GitHub writes, so keep it when merging. When several merges are released together, the biggest step wins. **`v1.0.0` marks the finished project and is only tagged by hand**, so no pull request creates it. Use `!` only when existing users or clients would stop working. Every merge to `main` is still deployed to staging, smoke-tested, then deployed to production.
 
 Automatic versions mark history only: they build no version-tagged images. How a release candidate (`vX.Y.Z-rcN`) or a deployable release is cut:
 1. Freeze `main`. CI and the staging smoke test must be green.

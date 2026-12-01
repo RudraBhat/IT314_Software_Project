@@ -269,7 +269,7 @@ Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/): `typ
 
 ### Pull requests
 
-- Open the pull request against `main`. The title is a Conventional Commit line. It decides the next version when the pull request is merged: `!` is a major step, `feat` a minor step, anything else a patch step (see [Versions and releases](README.md#versions-and-releases)).
+- Open the pull request against `main`. The title is a Conventional Commit line. It decides the next version when the pull request is merged: `!` is a major step (a minor step before 1.0.0), `feat` a minor step, anything else a patch step (see [Versions and releases](README.md#versions-and-releases)).
 - Fill in every section of [the pull request template](.github/PULL_REQUEST_TEMPLATE.md), and tick only what you actually did. Write "None" or "Not applicable" rather than deleting a section.
 - Include only files that belong to the change. Never commit secrets, `.env` files or real personal or emergency-report data.
 - Add screenshots for user-facing changes.

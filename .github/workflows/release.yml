@@ -3,6 +3,7 @@ name: Release
 # Every merge to main gets a new version, published on GitHub Releases with notes generated from the merged pull
 # requests. The first is v0.0.1. After that the pull request title (a Conventional Commit) decides the step, worked
 # out by scripts/next_version.py: "!" or BREAKING CHANGE is major, "feat" is minor, anything else is patch.
+# v1.0.0 (the finished project) is only tagged by hand; before it, a breaking change is a minor step.
 # A tag can also be pushed by hand (docs/operations/release-runbook.md section 4); this workflow publishes its notes,
 # and later merges continue from it. Tags created here use GITHUB_TOKEN, so they do not start cd.yml.
 

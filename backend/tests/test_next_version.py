@@ -52,7 +52,9 @@ def test_a_pull_request_merge_counts_by_its_title():
         ("v0.0.9", PATCH, "v0.0.10"),
         ("v0.0.1", MINOR, "v0.1.0"),
         ("v0.4.7", MINOR, "v0.5.0"),
-        ("v0.4.7", MAJOR, "v1.0.0"),
+        ("v0.0.1", MAJOR, "v0.1.0"),  # before 1.0.0 a breaking change never creates 1.0.0
+        ("v0.4.7", MAJOR, "v0.5.0"),
+        ("v1.0.0", PATCH, "v1.0.1"),
         ("v1.2.3", MAJOR, "v2.0.0"),
     ],
 )
