@@ -641,7 +641,7 @@ export const CitizenDashboardView: React.FC<CitizenDashboardViewProps> = ({
                     <span className="text-lg">📞</span>
                     <div>
                       <h3 className="text-sm font-bold text-slate-900">{t.helplineTitle}</h3>
-                      <p className="text-[11px] text-slate-500">Official toll-free dispatch lines across Gujarat</p>
+                      <p className="text-[11px] text-slate-500">{t.helplineSubtitle}</p>
                     </div>
                   </div>
                   <span className="text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full">
@@ -656,12 +656,12 @@ export const CitizenDashboardView: React.FC<CitizenDashboardViewProps> = ({
                     <div>
                       <div className="flex items-center gap-1.5">
                         <span className="font-extrabold text-base text-red-600">112</span>
-                        <span className="text-[10px] uppercase font-bold text-red-700 bg-red-100/70 px-1.5 py-0.2 rounded">Primary</span>
+                        <span className="text-[10px] uppercase font-bold text-red-700 bg-red-100/70 px-1.5 py-0.2 rounded">{t.primaryLabel}</span>
                       </div>
-                      <div className="text-[11px] text-slate-600 mt-0.5">National Emergency (Police, Fire, Medical)</div>
+                      <div className="text-[11px] text-slate-600 mt-0.5">{t.helpline112Desc}</div>
                     </div>
                     <span className="text-xs bg-red-600 hover:bg-red-700 text-white font-bold px-3 py-1.5 rounded-lg shadow-2xs group-hover:scale-105 transition-transform">
-                      Call
+                      {t.callAction}
                     </span>
                   </a>
                   <a
@@ -670,10 +670,10 @@ export const CitizenDashboardView: React.FC<CitizenDashboardViewProps> = ({
                   >
                     <div>
                       <div className="font-extrabold text-base text-emerald-700">108</div>
-                      <div className="text-[11px] text-slate-600 mt-0.5">Gujarat Emergency Medical & Ambulance</div>
+                      <div className="text-[11px] text-slate-600 mt-0.5">{t.helpline108Desc}</div>
                     </div>
                     <span className="text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-lg shadow-2xs group-hover:scale-105 transition-transform">
-                      Call
+                      {t.callAction}
                     </span>
                   </a>
                   <a
@@ -682,10 +682,10 @@ export const CitizenDashboardView: React.FC<CitizenDashboardViewProps> = ({
                   >
                     <div>
                       <div className="font-extrabold text-base text-sky-800">1077</div>
-                      <div className="text-[11px] text-slate-600 mt-0.5">District Disaster Control Room</div>
+                      <div className="text-[11px] text-slate-600 mt-0.5">{t.helpline1077Desc}</div>
                     </div>
                     <span className="text-xs bg-sky-700 hover:bg-sky-800 text-white font-bold px-3 py-1.5 rounded-lg shadow-2xs group-hover:scale-105 transition-transform">
-                      Call
+                      {t.callAction}
                     </span>
                   </a>
                   <a
@@ -694,10 +694,10 @@ export const CitizenDashboardView: React.FC<CitizenDashboardViewProps> = ({
                   >
                     <div>
                       <div className="font-extrabold text-base text-sky-800">1070</div>
-                      <div className="text-[11px] text-slate-600 mt-0.5">Gujarat State Disaster Mgmt (GSDMA)</div>
+                      <div className="text-[11px] text-slate-600 mt-0.5">{t.helpline1070Desc}</div>
                     </div>
                     <span className="text-xs bg-sky-700 hover:bg-sky-800 text-white font-bold px-3 py-1.5 rounded-lg shadow-2xs group-hover:scale-105 transition-transform">
-                      Call
+                      {t.callAction}
                     </span>
                   </a>
                 </div>
@@ -719,13 +719,13 @@ export const CitizenDashboardView: React.FC<CitizenDashboardViewProps> = ({
                 </div>
 
                 {isLoading ? (
-                  <div className="py-10 text-center text-xs text-slate-400">Loading your reports...</div>
+                  <div className="py-10 text-center text-xs text-slate-400">{t.loadingReports}</div>
                 ) : myReports.length === 0 ? (
                   <div className="py-8 text-center space-y-2">
                     <div className="text-3xl">📭</div>
                     <div className="text-xs font-semibold text-slate-600">{t.noReportsYet}</div>
                     <p className="text-[11px] text-slate-400 max-w-sm mx-auto">
-                      When you submit a report for floods, cyclones, or fires, its verification and response telemetry will appear here.
+                      {t.noReportsHint}
                     </p>
                     <button
                       onClick={() => onOpenCitizenReport?.()}
@@ -1136,11 +1136,11 @@ export const CitizenDashboardView: React.FC<CitizenDashboardViewProps> = ({
                   <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
                     {t.liveMapTitle}
                   </h3>
-                  <p className="text-[10px] text-slate-500">Gujarat SEOC & NDMA Feeds</p>
+                  <p className="text-[10px] text-slate-500">{t.liveMapFeeds}</p>
                 </div>
               </div>
               <span className="text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200 px-2.5 py-0.5 rounded-full">
-                {publicIncidents.length} Active
+                {publicIncidents.length} {t.activeCountLabel}
               </span>
             </div>
 
@@ -1152,8 +1152,8 @@ export const CitizenDashboardView: React.FC<CitizenDashboardViewProps> = ({
               {publicIncidents.length === 0 && (
                 <div className="absolute inset-0 bg-white/95 flex flex-col items-center justify-center p-4 text-center z-10 border border-slate-200">
                   <div className="text-3xl mb-1">✅</div>
-                  <div className="text-xs font-bold text-slate-800">No active disasters reported in this area.</div>
-                  <p className="text-[10px] text-slate-500 mt-1">All monitored regional zones in Gujarat are normal.</p>
+                  <div className="text-xs font-bold text-slate-800">{t.noActiveDisastersTitle}</div>
+                  <p className="text-[10px] text-slate-500 mt-1">{t.noActiveDisastersSubtitle}</p>
                 </div>
               )}
             </div>
@@ -1161,11 +1161,11 @@ export const CitizenDashboardView: React.FC<CitizenDashboardViewProps> = ({
             {/* Compact Incident List Summary */}
             <div className="mt-3.5 space-y-2">
               <div className="text-[10.5px] font-bold text-slate-600 uppercase tracking-wider flex items-center justify-between">
-                <span>Confirmed Emergency Incidents</span>
-                <span className="text-[9.5px] text-sky-700 font-semibold">{publicIncidents.length} listed</span>
+                <span>{t.confirmedIncidentsTitle}</span>
+                <span className="text-[9.5px] text-sky-700 font-semibold">{publicIncidents.length} {t.listedCountLabel}</span>
               </div>
               {publicIncidents.length === 0 ? (
-                <div className="text-[11px] text-slate-400 italic py-1">No active verified incidents.</div>
+                <div className="text-[11px] text-slate-400 italic py-1">{t.noVerifiedIncidents}</div>
               ) : (
                 <div className="space-y-1.5 max-h-[200px] overflow-y-auto pr-1">
                   {publicIncidents.map((inc) => (
@@ -1189,7 +1189,7 @@ export const CitizenDashboardView: React.FC<CitizenDashboardViewProps> = ({
                       </div>
                       <div className="text-[10.5px] text-slate-500 truncate mt-0.5 flex items-center justify-between">
                         <span>{inc.location_name}</span>
-                        <span className="text-[9.5px] text-sky-700 font-medium opacity-0 group-hover:opacity-100 transition">📍 Locate</span>
+                        <span className="text-[9.5px] text-sky-700 font-medium opacity-0 group-hover:opacity-100 transition">📍 {t.locateAction}</span>
                       </div>
                     </div>
                   ))}
