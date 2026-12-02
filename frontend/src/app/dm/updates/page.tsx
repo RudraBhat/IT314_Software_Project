@@ -34,7 +34,8 @@ export default function UpdatesPage() {
   const { can } = useStaff();
   const [tab, setTab] = useState<(typeof TABS)[number]>("DRAFT");
   const [page, setPage] = useState(1);
-  const { data, error, loading, reload } = useQuery<Paged<Update>>("public-updates", { status: tab, page, limit: 20 });
+  const [pageSize, setPageSize] = useState(20);
+  const { data, error, loading, reload } = useQuery<Paged<Update>>("public-updates", { status: tab, page, limit: pageSize });
   const { run, busy } = useAction();
   const [editing, setEditing] = useState<Update | "new" | null>(null);
   const [confirm, setConfirm] = useState<{ u: Update; action: "publish" | "archive" } | null>(null);
@@ -102,7 +103,7 @@ export default function UpdatesPage() {
           </Card>
         ))}
       </div>
-      {data && <div className="mt-4"><Pagination page={data.page} pages={data.pages} total={data.total} onPage={setPage} /></div>}
+      {data && <div className="mt-4"><Pagination page={data.page} pages={data.pages} total={data.total} onPage={setPage} pageSize={pageSize} onPageSize={(s) => { setPageSize(s); setPage(1); }} /></div>}
 
       {editing && <UpdateForm update={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} onDone={() => { setEditing(null); setTab("DRAFT"); reload(); }} />}
       <Dialog
