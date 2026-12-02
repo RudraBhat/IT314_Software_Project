@@ -4,7 +4,6 @@ import "leaflet/dist/leaflet.css";
 import "./globals.css";
 
 import { SessionProvider } from "@/components/auth/SessionProvider";
-import { PageTransition } from "@/components/ui/PageTransition";
 
 const geistSans = localFont({
   src: "./fonts/GeistVF.woff2",
@@ -47,9 +46,7 @@ export default function RootLayout({
         />
       </head>
       <body className="m-0 min-h-dvh w-full bg-slate-900 p-0 font-sans">
-        <SessionProvider>
-          <PageTransition>{children}</PageTransition>
-        </SessionProvider>
+        <SessionProvider>{children}</SessionProvider>
       </body>
     </html>
   );

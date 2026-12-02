@@ -229,11 +229,11 @@ body:has(.app-screen) {
   pointer-events: auto !important;
 }
 
-/* ============ SMOOTH 0.2s PAGE & COMPONENT TRANSITIONS ============ */
+/* ============ SMOOTH PAGE & COMPONENT TRANSITIONS ============ */
 @keyframes resq-fade-in-up {
   from {
-    opacity: 0;
-    transform: translateY(6px);
+    opacity: 0.92;
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
@@ -260,7 +260,7 @@ body:has(.app-screen) {
 }
 
 .resq-page-enter {
-  animation: resq-fade-in-up 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: resq-fade-in-up 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .resq-card-hover {
