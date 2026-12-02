@@ -228,3 +228,64 @@ body:has(.app-screen) {
 .leaflet-control {
   pointer-events: auto !important;
 }
+
+/* ============ SMOOTH PAGE & COMPONENT TRANSITIONS ============ */
+@keyframes resq-fade-in-up {
+  from {
+    opacity: 0.92;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes resq-spin-slow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes resq-float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.resq-page-enter {
+  animation: resq-fade-in-up 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.resq-card-hover {
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.resq-card-hover:hover {
+  transform: translateY(-2px);
+}
+
+.resq-spin-slow {
+  animation: resq-spin-slow 12s linear infinite;
+}
+
+.resq-float {
+  animation: resq-float 3.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .resq-page-enter,
+  .resq-spin-slow,
+  .resq-float {
+    animation: none !important;
+  }
+  .resq-card-hover {
+    transition: none !important;
+  }
+}
