@@ -26,6 +26,7 @@ from app.geo import district_for, is_in_gujarat
 from app.ratelimit import rate_limit
 from app.routers.auth import _PHONE_RE
 from app.routers.auth import _check_password_policy as check_password_policy
+from app.services import sessions
 from app.services.classification.worker import (
     process_pending_classifications,
     queue_classification,
@@ -756,6 +757,7 @@ def change_my_password(body: PasswordChange, principal: Citizen):
             """,
             (security.hash_password(body.new_password), principal.user_id),
         )
+        sessions.revoke_all(conn, principal.user_id, "PASSWORD_CHANGED")
         audit.record(
             conn, actor=principal, action="PASSWORD_CHANGED", entity_type="user",
             entity_id=principal.user_id, rationale="Citizen changed their password", ip=principal.ip,
@@ -813,6 +815,7 @@ def delete_my_account(body: AccountDeletion, principal: Citizen):
             "WHERE user_id = %s",
             (security.hash_password(uuid.uuid4().hex + "Aa1!"), principal.user_id),
         )
+        sessions.revoke_all(conn, principal.user_id, "ACCOUNT_DELETED")
         audit.record(
             conn, actor=principal, action="ACCOUNT_DELETED", entity_type="user", entity_id=principal.user_id,
             rationale="Citizen deleted their account; personal details erased", ip=principal.ip,

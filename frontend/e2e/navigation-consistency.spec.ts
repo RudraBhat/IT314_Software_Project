@@ -76,5 +76,30 @@ test.describe("Global Navigation Consistency (Issue #172)", () => {
     await toggle.click();
     await expect(mobileNav).not.toBeVisible();
   });
+
+  test("signed-in citizens have a link to /account in header and mobile drawer", async ({ page }) => {
+    await page.route("**/api/session", (route) =>
+      route.fulfill({
+        json: {
+          authenticated: true,
+          dm: false,
+          citizen: true,
+          role: "NORMAL_USER",
+          name: "Asha Patel",
+          email: "asha@example.in",
+        },
+      }),
+    );
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/about");
+    const header = page.locator("header");
+    await expect(header.getByRole("link", { name: /Asha Patel/ })).toHaveAttribute("href", "/account");
+
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.getByRole("button", { name: "Toggle menu" }).click();
+    const mobileNav = page.getByRole("navigation", { name: "Mobile Menu" });
+    await expect(mobileNav.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/account");
+  });
 });
 

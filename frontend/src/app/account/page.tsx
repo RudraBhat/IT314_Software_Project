@@ -4,6 +4,7 @@ import Link from "next/link";
 import React, { useEffect, useState } from "react";
 
 import { signOut } from "@/app/login/actions";
+import { useSession } from "@/components/auth/SessionProvider";
 import { UnifiedSiteHeader } from "@/components/navigation/UnifiedSiteHeader";
 import { changePassword, deleteAccount, fetchProfile, updateProfile, type ProfileData } from "@/services/citizenApi";
 
@@ -20,6 +21,7 @@ const button =
 
 /** Citizen account: name, phone, language, alert preferences and password. The email is the sign-in identity and is shown, not edited. */
 export default function AccountPage() {
+  const { markSignedOut } = useSession();
   const [profile, setProfile] = useState<ProfileData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [fullName, setFullName] = useState("");
@@ -84,7 +86,8 @@ export default function AccountPage() {
       setPasswordError(res.error);
       return;
     }
-    // The server ended every session, so sign out here and ask the person to sign in with the new password.
+    // The server ended every session, so clear client session state and sign out.
+    markSignedOut();
     await signOut();
   }
 
@@ -99,6 +102,7 @@ export default function AccountPage() {
       setDeleteError(res.error);
       return;
     }
+    markSignedOut();
     await signOut();
   }
 

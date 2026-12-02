@@ -181,23 +181,44 @@ export function HeaderAccount({
   name,
   detail,
   signOut,
+  accountHref,
+  accountActive = false,
 }: {
   name: string;
   /** A line of text (email, role) or a small control such as the permissions menu. */
   detail?: ReactNode;
   signOut: () => void | Promise<void>;
+  /** Optional link to the signed-in user's account/settings page (citizens use /account). */
+  accountHref?: string;
+  accountActive?: boolean;
 }) {
+  const identity = (
+    <>
+      <p className="truncate text-sm font-semibold leading-tight text-white">{name}</p>
+      {detail &&
+        (typeof detail === "string" ? (
+          <p className="truncate text-[10px] text-sky-200/80">{detail}</p>
+        ) : (
+          <div className="flex justify-end">{detail}</div>
+        ))}
+    </>
+  );
   return (
     <div className="flex shrink-0 items-center gap-3">
-      <div className="hidden max-w-[220px] text-right sm:block">
-        <p className="truncate text-sm font-semibold leading-tight text-white">{name}</p>
-        {detail &&
-          (typeof detail === "string" ? (
-            <p className="truncate text-[10px] text-sky-200/80">{detail}</p>
-          ) : (
-            <div className="flex justify-end">{detail}</div>
-          ))}
-      </div>
+      {accountHref ? (
+        <Link
+          href={accountHref}
+          aria-current={accountActive ? "page" : undefined}
+          title="Account settings & deletion"
+          className={`hidden max-w-[220px] rounded-lg px-2 py-1 text-right transition hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 sm:block ${
+            accountActive ? "bg-white/15 underline decoration-sky-300/80" : ""
+          }`}
+        >
+          {identity}
+        </Link>
+      ) : (
+        <div className="hidden max-w-[220px] text-right sm:block">{identity}</div>
+      )}
       <form action={signOut}>
         <button className="cursor-pointer rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">
           Sign out
