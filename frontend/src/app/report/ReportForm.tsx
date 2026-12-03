@@ -835,7 +835,7 @@ export default function ReportForm() {
                   <button
                     type="button"
                     onClick={handleUseGPS}
-                    className="min-h-[40px] flex items-center gap-1.5 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+                    className="min-h-[38px] flex items-center gap-1.5 bg-sky-600 hover:bg-sky-700 text-white px-4 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
                   >
                     <span aria-hidden="true">📍</span> Use Device GPS
                   </button>
