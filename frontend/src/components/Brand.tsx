@@ -205,19 +205,19 @@ export function HeaderAccount({
   );
   return (
     <div className="flex shrink-0 items-center gap-3">
-      {accountHref ? (
+        {accountHref ? (
         <Link
           href={accountHref}
           aria-current={accountActive ? "page" : undefined}
           title="Account settings & deletion"
-          className={`hidden max-w-[220px] rounded-lg px-2 py-1 text-right transition hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 sm:block ${
+          className={`hidden max-w-[150px] rounded-lg px-2 py-1 text-right transition hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 xl:block ${
             accountActive ? "bg-white/15 underline decoration-sky-300/80" : ""
           }`}
         >
           {identity}
         </Link>
       ) : (
-        <div className="hidden max-w-[220px] text-right sm:block">{identity}</div>
+        <div className="hidden max-w-[150px] text-right xl:block">{identity}</div>
       )}
       <form action={signOut}>
         <button className="cursor-pointer rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">
