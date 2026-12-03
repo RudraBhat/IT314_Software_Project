@@ -18,8 +18,10 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter
+from typing import Any
 
 METHOD = "rules+text"
+SOS_ADDRESS_MARKER = "device location at sos time"
 
 # Default weights (sum to 1). Untuned until S2-07's labelled pairs are available.
 WEIGHTS = {"text": 0.40, "distance": 0.30, "time": 0.20, "address": 0.10}
@@ -123,3 +125,120 @@ def score_candidates(
                        "explanation": explain(score, text)})
     scored.sort(key=lambda c: c["score"], reverse=True)
     return scored
+
+
+def is_sos_report(description: str | None, address_text: str | None = None) -> bool:
+    """True when an incident came from the one-tap SOS button (boilerplate wording, real GPS)."""
+    desc = (description or "").lower()
+    addr = (address_text or "").strip().lower()
+    return addr == SOS_ADDRESS_MARKER or "critical sos broadcast" in desc
+
+
+def build_incident_clusters(
+    pairs: list[dict[str, Any]],
+    *,
+    max_group_size: int = 15,
+) -> list[dict[str, Any]]:
+    """Group matching open incidents using complete linkage with sub-group merging."""
+    ordered = sorted(
+        pairs,
+        key=lambda p: (
+            -p["score"],
+            p["distance_m"] if p["distance_m"] is not None else 999_999,
+            str(p["a"]["incident_id"]),
+            str(p["b"]["incident_id"]),
+        ),
+    )
+    adjacency: dict[Any, set[Any]] = {}
+    items: dict[Any, dict[str, Any]] = {}
+    pair_lookup: dict[frozenset, dict[str, Any]] = {}
+
+    for p in ordered:
+        ia, ib = p["a"]["incident_id"], p["b"]["incident_id"]
+        adjacency.setdefault(ia, set()).add(ib)
+        adjacency.setdefault(ib, set()).add(ia)
+        items[ia], items[ib] = p["a"], p["b"]
+        pair_lookup[frozenset((ia, ib))] = p
+
+    groups: list[list[Any]] = []
+    member_of: dict[Any, int] = {}
+
+    for p in ordered:
+        ia, ib = p["a"]["incident_id"], p["b"]["incident_id"]
+        ga, gb = member_of.get(ia), member_of.get(ib)
+        if ga is None and gb is None:
+            idx = len(groups)
+            groups.append([ia, ib])
+            member_of[ia] = member_of[ib] = idx
+        elif (ga is None) != (gb is None):
+            gi, new = (gb, ia) if ga is None else (ga, ib)
+            if len(groups[gi]) < max_group_size and all(m in adjacency[new] for m in groups[gi]):
+                groups[gi].append(new)
+                member_of[new] = gi
+        elif ga != gb:
+            g_small, g_large = (ga, gb) if len(groups[ga]) <= len(groups[gb]) else (gb, ga)
+            if (
+                len(groups[g_small]) + len(groups[g_large]) <= max_group_size
+                and all(m2 in adjacency[m1] for m1 in groups[g_small] for m2 in groups[g_large])
+            ):
+                for m in groups[g_small]:
+                    groups[g_large].append(m)
+                    member_of[m] = g_large
+                groups[g_small] = []
+
+    clusters: list[dict[str, Any]] = []
+    for members in groups:
+        if not members:
+            continue
+        rows = sorted(
+            [items[m] for m in members],
+            key=lambda r: (r["submitted_at"], str(r["incident_id"])),
+        )
+        pair_objs = [
+            pair_lookup[frozenset((x, y))]
+            for i, x in enumerate(members)
+            for y in members[i + 1 :]
+            if frozenset((x, y)) in pair_lookup
+        ]
+        distances = [p["distance_m"] for p in pair_objs if p["distance_m"] is not None]
+        scores = [p["score"] for p in pair_objs]
+        coords = [(float(r["latitude"]), float(r["longitude"])) for r in rows if r.get("latitude") is not None and r.get("longitude") is not None]
+        centre = (
+            {
+                "latitude": round(sum(c[0] for c in coords) / len(coords), 6),
+                "longitude": round(sum(c[1] for c in coords) / len(coords), 6),
+            }
+            if coords
+            else None
+        )
+        times = sorted(r["submitted_at"] for r in rows)
+        scenarios = Counter(r["scenario"] for r in rows if r.get("scenario"))
+        dominant_scenario = scenarios.most_common(1)[0][0] if scenarios else None
+        total_affected = sum(int(r.get("people_affected") or 0) for r in rows)
+        has_sos = any(bool(r.get("is_sos")) for r in rows)
+        reasons = [f"same scenario ({dominant_scenario})" if dominant_scenario else "nearby incidents"]
+        if distances:
+            reasons.append(f"all within {max(distances)} m")
+        span_min = round((times[-1] - times[0]).total_seconds() / 60)
+        reasons.append(f"reported over {span_min} min")
+        if has_sos:
+            reasons.append("includes one-tap SOS alert")
+
+        clusters.append({
+            "incident_ids": [r["incident_id"] for r in rows],
+            "size": len(rows),
+            "scenario": dominant_scenario,
+            "centre": centre,
+            "max_pairwise_distance_m": max(distances) if distances else None,
+            "time_range": {"start": times[0], "end": times[-1], "span_minutes": span_min},
+            "top_score": round(max(scores), 3) if scores else 0.0,
+            "total_people_affected": total_affected,
+            "has_sos": has_sos,
+            "reasons": reasons,
+            "incidents": rows,
+        })
+
+    clusters.sort(key=lambda c: (-c["top_score"], -c["size"]))
+    for idx, cluster in enumerate(clusters, 1):
+        cluster["group_id"] = f"G{idx}"
+    return clusters

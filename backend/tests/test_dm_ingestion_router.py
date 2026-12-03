@@ -51,3 +51,36 @@ def test_ingestion_health_no_database_fallback(client, monkeypatch):
         assert r.json() == {"sources": [], "history_available": False}
     finally:
         client.app.dependency_overrides.pop(require_dm, None)
+
+
+@pytest.mark.db
+def test_ingestion_health_counts_all_states_and_identifies_latest_error(
+    client, staff_user, monkeypatch, sql
+):
+    from uuid import uuid4
+
+    from app.routers.dm import ingestion as ing_mod
+
+    source = f"HEALTH_TEST_{uuid4().hex[:12]}"
+    monkeypatch.setattr(ing_mod, "enabled_adapters", lambda: [SimpleNamespace(name=source)])
+    statuses = ["SUCCESS", "PARTIAL", "FAILED", "RUNNING", "SKIPPED", "PREVIEW", "CUSTOM"]
+    for index, status in enumerate(statuses):
+        message = "newest partial detail" if status == "PARTIAL" else "older failure" if status == "FAILED" else None
+        sql.execute(
+            """INSERT INTO ingest_runs (source, status, started_at, finished_at, error_message)
+               VALUES (%s, %s, now() - (%s * interval '1 minute'), now(), %s)""",
+            (source, status, index + 1, message),
+        )
+
+    response = client.get("/api/v1/dm/ingestion/health", headers=staff_user["headers"])
+    assert response.status_code == 200, response.text
+    row = response.json()["sources"][0]
+    assert row["status"] == "SUCCESS"
+    assert row["runs_24h"] == 7
+    assert sum(row[key] for key in (
+        "successes_24h", "partials_24h", "failures_24h", "running_24h",
+        "skipped_24h", "previews_24h", "other_24h",
+    )) == row["runs_24h"]
+    assert row["last_error_status"] == "PARTIAL"
+    assert row["last_error"] == "newest partial detail"
+    assert row["last_error_at"] is not None

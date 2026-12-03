@@ -5,7 +5,12 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
 import { PriorityBadge, StatusBadge } from "@/components/badges";
-import { Button, Card, EmptyState, ErrorState, Field, Input, LoadingRows, Notice, PageHeader, Pagination, Select } from "@/components/ui";
+import {
+  IncidentClustersPanel,
+  type IncidentClusterFilters,
+  type IncidentClustersResponse,
+} from "@/components/dm/IncidentClustersPanel";
+import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, LoadingRows, Notice, PageHeader, Pagination, Select } from "@/components/ui";
 import { useAction } from "@/components/use-action";
 import { downloadCsv, useQuery } from "@/lib/api";
 import { INCIDENT_STATUSES, PRIORITIES, SCENARIOS, formatNumber, label, scenarioLabel, timeAgo } from "@/lib/format";
@@ -37,9 +42,25 @@ function Incidents() {
     withdrawal_requested: params.get("withdrawal_requested") === "true" ? true : undefined,
     sort: params.get("sort") ?? "newest",
     page: Number(params.get("page") ?? 1),
-    limit: 25,
+    limit: Number(params.get("limit") || "20"),
   };
   const { data, error, loading, reload } = useQuery<Paged<IncidentRow>>("incidents", query);
+  const [clusterFilters, setClusterFilters] = useState<IncidentClusterFilters>({
+    radius_m: 3000,
+    window_hours: 12,
+  });
+  const clustersQuery = useQuery<IncidentClustersResponse>("incidents/clusters", {
+    radius_m: clusterFilters.radius_m,
+    window_hours: clusterFilters.window_hours,
+  });
+  const clusterByIncident = new Map<string, string>();
+  for (const c of clustersQuery.data?.clusters ?? []) {
+    for (const id of c.incident_ids) clusterByIncident.set(id, c.group_id);
+  }
+  const reloadAll = () => {
+    reload();
+    clustersQuery.reload();
+  };
 
   function update(changes: Record<string, string | string[] | null>) {
     const next = new URLSearchParams(params.toString());
@@ -80,6 +101,16 @@ function Incidents() {
           <Notice tone="high">The export stopped at 5,000 incidents. Narrow the filters (for example by date) to get the rest.</Notice>
         </div>
       )}
+
+      <IncidentClustersPanel
+        data={clustersQuery.data}
+        error={clustersQuery.error}
+        loading={clustersQuery.loading}
+        filters={clusterFilters}
+        onFiltersChange={setClusterFilters}
+        onRetry={clustersQuery.reload}
+        onActionComplete={reloadAll}
+      />
 
       <Card className="mb-6" bodyClassName="p-4">
         <form
@@ -190,9 +221,14 @@ function Incidents() {
                   {data.items.map((i) => (
                     <tr key={i.incident_id} className="border-b border-border last:border-0 hover:bg-surface-muted">
                       <td className="px-5 py-3">
-                        <Link href={`/dm/incidents/${i.incident_id}`} className="font-mono text-xs text-info hover:underline">
-                          {i.incident_ref}
-                        </Link>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Link href={`/dm/incidents/${i.incident_id}`} className="font-mono text-xs text-info hover:underline">
+                            {i.incident_ref}
+                          </Link>
+                          {clusterByIncident.has(i.incident_id) && (
+                            <Badge tone="ai">Cluster {clusterByIncident.get(i.incident_id)}</Badge>
+                          )}
+                        </div>
                         <p className="mt-0.5">{scenarioLabel[i.scenario]}</p>
                         <p className="text-xs text-muted">
                           {i.evidence_count} evidence · {i.active_dispatches} active dispatch{i.active_dispatches === 1 ? "" : "es"}
@@ -215,7 +251,14 @@ function Incidents() {
             </div>
           )}
           <div className="border-t border-border px-5 py-3">
-            <Pagination page={data.page} pages={data.pages} total={data.total} onPage={(p) => update({ page: String(p) })} />
+            <Pagination
+              page={data.page}
+              pages={data.pages}
+              total={data.total}
+              onPage={(p) => update({ page: String(p) })}
+              pageSize={query.limit}
+              onPageSize={(s) => update({ limit: String(s) })}
+            />
           </div>
         </Card>
       )}

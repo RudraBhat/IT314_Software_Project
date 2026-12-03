@@ -48,7 +48,8 @@ export function UnifiedSiteHeader({
   const session = propSession !== undefined ? propSession : shared.session;
   const loading = propSession === undefined && shared.loading;
   const signedIn = !!session?.authenticated;
-  // Reporting is a citizen flow; staff and responders work from their own areas.
+  // Reporting and /account are citizen flows; staff and responders work from their own areas.
+  const isCitizen = signedIn && session?.role === "NORMAL_USER";
   const isStaff = signedIn && !!session?.role && session.role !== "NORMAL_USER";
   const home = signedIn ? homeFor(session?.role) : "/";
   const isActive = (href: string) => activeHref === href;
@@ -123,6 +124,8 @@ export function UnifiedSiteHeader({
               name={session?.name || "My Account"}
               detail={session?.email || ROLE_LABEL[session?.role ?? ""]}
               signOut={handleSignOut}
+              accountHref={isCitizen ? "/account" : undefined}
+              accountActive={isActive("/account")}
             />
           </div>
         ) : (
@@ -164,12 +167,24 @@ export function UnifiedSiteHeader({
             </Link>
           ))}
           {signedIn ? (
-            <button
-              onClick={handleSignOut}
-              className="cursor-pointer rounded-lg px-3 py-2 text-left font-semibold hover:bg-white/10"
-            >
-              Sign out
-            </button>
+            <>
+              {isCitizen && (
+                <Link
+                  href="/account"
+                  aria-current={isActive("/account") ? "page" : undefined}
+                  className={`rounded-lg px-3 py-2 font-semibold hover:bg-white/10 ${isActive("/account") ? "bg-white text-[#0c4a75] hover:bg-white" : ""}`}
+                  onClick={() => setMenuOpen(false)}
+                >
+                  Account
+                </Link>
+              )}
+              <button
+                onClick={handleSignOut}
+                className="cursor-pointer rounded-lg px-3 py-2 text-left font-semibold hover:bg-white/10"
+              >
+                Sign out
+              </button>
+            </>
           ) : (
             <Link
               href={signInHref}

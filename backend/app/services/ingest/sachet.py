@@ -11,7 +11,7 @@ import logging
 from datetime import datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qsl, unquote, urlparse
 from urllib.request import url2pathname
 
 import defusedxml.ElementTree as ET
@@ -279,6 +279,8 @@ class SachetAdapter(Adapter):
 
     def __init__(self, feed_url: str | None = None) -> None:
         self.feed_url = feed_url
+        self.partial_failure = False
+        self.partial_failure_message: str | None = None
 
     @staticmethod
     def _get_http_text(url: str) -> str:
@@ -321,6 +323,10 @@ class SachetAdapter(Adapter):
         return list(dict.fromkeys(links))
 
     def fetch(self) -> list[dict[str, Any]]:
+        # Adapters may be reused by the in-process scheduler; a prior partial run must not
+        # leak its status into a later clean fetch.
+        self.partial_failure = False
+        self.partial_failure_message = None
         url = (self.feed_url or get_settings().sachet_feed_url).strip()
         if not url:
             logger.info("SACHET adapter disabled: feed URL is empty")
@@ -354,6 +360,27 @@ class SachetAdapter(Adapter):
             return alerts
         links = self._feed_links(xml_text)
         fetched: list[dict[str, Any]] = []
+        malformed_records = 0
         for link in links:
-            fetched.extend(parse_cap_xml(self._get_http_text(link), source_name=self.name))
+            try:
+                fetched.extend(parse_cap_xml(self._get_http_text(link), source_name=self.name))
+            except ET.ParseError as exc:
+                malformed_records += 1
+                line, column = getattr(exc, "position", (None, None))
+                identifier = next(
+                    (value for key, value in parse_qsl(urlparse(link).query)
+                     if key.casefold() == "identifier"),
+                    "unknown",
+                )
+                safe_identifier = "".join(char for char in identifier if char.isalnum() or char in "._-")[:80] or "unknown"
+                logger.warning(
+                    "Skipping malformed SACHET CAP record identifier=%s line=%s column=%s",
+                    safe_identifier, line, column,
+                )
+        if malformed_records:
+            self.partial_failure = True
+            self.partial_failure_message = (
+                f"Skipped {malformed_records} malformed CAP record(s); "
+                f"retained {len(fetched)} valid alert(s)."
+            )
         return fetched

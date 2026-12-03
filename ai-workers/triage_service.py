@@ -23,7 +23,7 @@ from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field, model_validator
 
 from rules import triage
-from service import llm, scenario_model
+from service import image_analysis, llm, scenario_model
 
 app = FastAPI(title="DRCH AI Triage", version="1.0.0")
 
@@ -54,6 +54,8 @@ class TriageRequest(BaseModel):
     people_affected: int | None = Field(default=None, ge=0, le=1_000_000)
     has_coordinates: bool | None = None
     details: dict = Field(default_factory=dict)
+    image_base64: str | None = Field(default=None, max_length=14_000_000)
+    image_filename: str | None = Field(default=None, max_length=120)
 
 
 class NeedsRequest(BaseModel):
@@ -89,8 +91,9 @@ def triage_endpoint(body: TriageRequest, authorization: str | None = Header(defa
         supplied = (authorization or "")[7:] if (authorization or "").lower().startswith("bearer ") else ""
         if not hmac.compare_digest(supplied, expected):
             raise HTTPException(status_code=401, detail="invalid or missing token")
-    payload = body.model_dump()
+    payload = body.model_dump(exclude={"image_base64", "image_filename"})
     result = scenario_model.apply_model(triage(payload), payload, scenario_model.configured_model())
+    result = image_analysis.with_image_advisory(result, body.image_base64, filename=body.image_filename)
     return with_llm_opinion(result, body.description)
 
 

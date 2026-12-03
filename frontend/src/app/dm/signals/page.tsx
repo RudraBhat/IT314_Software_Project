@@ -1,7 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { RelatedSignalsPanel, type RelatedSignalsResponse } from "@/components/dm/RelatedSignalsPanel";
+import {
+  RelatedSignalsPanel,
+  type ClusterFilterState,
+  type RelatedSignalsResponse,
+} from "@/components/dm/RelatedSignalsPanel";
 import { Badge, Button, Card, Dialog, EmptyState, ErrorState, Field, LoadingRows, PageHeader, Select, Textarea } from "@/components/ui";
 import { api, useQuery } from "@/lib/api";
 import { useStaff } from "../shell";
@@ -19,7 +23,8 @@ interface SignalItem {
     uncertainty?: string | null;
     factors?: Array<{ name?: string; detail?: string; weight?: number }>;
   } | null;
-  status: "PENDING" | "PROMOTED" | "DISMISSED";
+  status: "PENDING" | "PROMOTED" | "MERGED" | "DISMISSED";
+  promoted_incident_id?: string | null;
   latitude: number | null;
   longitude: number | null;
   location_text: string | null;
@@ -41,14 +46,26 @@ export default function SignalsPage() {
   const canPromote = can("PUBLISHER") || can("SUPERVISOR");
   const canDelete = can("SUPERVISOR");
 
-  const [filterStatus, setFilterStatus] = useState<"PENDING" | "PROMOTED" | "DISMISSED">("PENDING");
+  const [filterStatus, setFilterStatus] = useState<"PENDING" | "PROMOTED" | "MERGED" | "DISMISSED">("PENDING");
+  const [clusterFilters, setClusterFilters] = useState<ClusterFilterState>({
+    radius_m: 3000,
+    window_hours: 12,
+  });
+
   const { data: signals, error, reload, loading } = useQuery<SignalItem[]>("signals", {
     status: filterStatus,
-    limit: 100,
+    limit: 200,
   });
 
   // Advisory suggestions are searched server-side across ALL pending signals, not just the rows shown here.
-  const related = useQuery<RelatedSignalsResponse>(filterStatus === "PENDING" ? "signals/related" : null, { limit: 50 });
+  const related = useQuery<RelatedSignalsResponse>(
+    filterStatus === "PENDING" ? "signals/related" : null,
+    {
+      limit: 200,
+      radius_m: clusterFilters.radius_m,
+      window_hours: clusterFilters.window_hours,
+    },
+  );
   const relatedCount = new Map<string, number>();
   for (const pair of related.data?.pairs ?? []) {
     for (const id of [pair.signal_a.signal_id, pair.signal_b.signal_id]) relatedCount.set(id, (relatedCount.get(id) ?? 0) + 1);
@@ -163,7 +180,7 @@ export default function SignalsPage() {
         actions={
           <div className="flex items-center gap-2">
             <div className="flex rounded-lg border border-border bg-surface p-1">
-              {(["PENDING", "PROMOTED", "DISMISSED"] as const).map((st) => (
+              {(["PENDING", "PROMOTED", "MERGED", "DISMISSED"] as const).map((st) => (
                 <button
                   key={st}
                   type="button"
@@ -186,7 +203,16 @@ export default function SignalsPage() {
       />
 
       {filterStatus === "PENDING" && (
-        <RelatedSignalsPanel data={related.data} error={related.error} loading={related.loading} onRetry={related.reload} />
+        <RelatedSignalsPanel
+          data={related.data}
+          error={related.error}
+          loading={related.loading}
+          canPromote={canPromote}
+          filters={clusterFilters}
+          onFiltersChange={setClusterFilters}
+          onRetry={related.reload}
+          onActionComplete={reloadAll}
+        />
       )}
 
       {error && !signals && <ErrorState message={error} onRetry={reload} />}
@@ -250,7 +276,7 @@ export default function SignalsPage() {
                     )}
                   </td>
                   <td className="px-4 py-3 align-top whitespace-nowrap">
-                    {sig.ai_label ? (
+                    {sig.ai_label && ["CYCLONE", "URBAN_FLOODING", "INDUSTRIAL_FIRE"].includes(sig.ai_label.toUpperCase()) ? (
                       <div>
                         <Badge tone="info">{sig.ai_label}</Badge>
                         {sig.ai_confidence !== null && (
@@ -277,9 +303,6 @@ export default function SignalsPage() {
                       </div>
                     ) : (
                       <span className="text-xs text-critical">Missing GPS</span>
-                    )}
-                    {sig.location_precision === "DISTRICT_CENTROID" && (
-                      <div className="mt-1"><Badge tone="medium">Approximate · excluded from grouping</Badge></div>
                     )}
                   </td>
                   <td className="px-4 py-3 align-top text-right whitespace-nowrap">
@@ -308,6 +331,9 @@ export default function SignalsPage() {
                     )}
                     {sig.status === "PROMOTED" && (
                       <Badge tone="medium">PROMOTED</Badge>
+                    )}
+                    {sig.status === "MERGED" && (
+                      <Badge tone="ai">MERGED</Badge>
                     )}
                     {sig.status === "DISMISSED" && (
                       <Badge tone="neutral">DISMISSED</Badge>

@@ -47,7 +47,14 @@ export interface Translations {
   sosDisclaimer: string;
   activeAdvisories: string;
   helplineTitle: string;
+  helplineSubtitle: string;
   tollFree: string;
+  primaryLabel: string;
+  callAction: string;
+  helpline112Desc: string;
+  helpline108Desc: string;
+  helpline1077Desc: string;
+  helpline1070Desc: string;
   call112: string;
   call108: string;
   call1077: string;
@@ -56,8 +63,18 @@ export interface Translations {
   // Map & Visuals
   liveMapTitle: string;
   liveMapSubtitle: string;
+  liveMapFeeds: string;
+  activeCountLabel: string;
+  noActiveDisastersTitle: string;
+  noActiveDisastersSubtitle: string;
+  confirmedIncidentsTitle: string;
+  listedCountLabel: string;
+  noVerifiedIncidents: string;
+  locateAction: string;
   recentActivityTitle: string;
+  loadingReports: string;
   noReportsYet: string;
+  noReportsHint: string;
   reportNow: string;
 
   // Report Form
@@ -144,7 +161,14 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       "Use only in life-threatening emergencies. Immediately transmits your GPS coordinates to SEOC dispatchers.",
     activeAdvisories: "State Disaster Advisories (NDMA / SACHET)",
     helplineTitle: "24x7 Gujarat Emergency Helplines",
+    helplineSubtitle: "Official toll-free dispatch lines across Gujarat",
     tollFree: "Toll Free",
+    primaryLabel: "Primary",
+    callAction: "Call",
+    helpline112Desc: "National Emergency (Police, Fire, Medical)",
+    helpline108Desc: "Gujarat Emergency Medical & Ambulance",
+    helpline1077Desc: "District Disaster Control Room",
+    helpline1070Desc: "Gujarat State Disaster Mgmt (GSDMA)",
     call112: "112 - National Emergency (Police, Fire, Ambulance)",
     call108: "108 - Gujarat Emergency Medical & Ambulance",
     call1077: "1077 - District Disaster Control Room",
@@ -152,8 +176,19 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
 
     liveMapTitle: "Statewide Disaster Activity Map",
     liveMapSubtitle: "Verified incidents and alerts within Gujarat boundaries (privacy-protected)",
+    liveMapFeeds: "Gujarat SEOC & NDMA Feeds",
+    activeCountLabel: "Active",
+    noActiveDisastersTitle: "No active disasters reported in this area.",
+    noActiveDisastersSubtitle: "All monitored regional zones in Gujarat are normal.",
+    confirmedIncidentsTitle: "Confirmed Emergency Incidents",
+    listedCountLabel: "listed",
+    noVerifiedIncidents: "No active verified incidents.",
+    locateAction: "Locate",
     recentActivityTitle: "Your Recent Incident Submissions",
+    loadingReports: "Loading your reports...",
     noReportsYet: "You haven't filed any disaster reports yet.",
+    noReportsHint:
+      "When you submit a report for floods, cyclones, or fires, its verification and response telemetry will appear here.",
     reportNow: "File an Emergency Report",
 
     formTitle: "Submit Disaster Incident",
@@ -234,7 +269,14 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       "केवल जानलेवा आपात स्थिति में उपयोग करें। आपका GPS स्थान तुरंत आपदा कंट्रोल रूम को भेजा जाता है।",
     activeAdvisories: "राज्य आपदा चेतावनियां (NDMA / सचेत)",
     helplineTitle: "24x7 गुजरात आपातकालीन हेल्पलाइन",
+    helplineSubtitle: "गुजरात भर में आधिकारिक टोल-फ्री हेल्पलाइन",
     tollFree: "टोल फ्री",
+    primaryLabel: "प्राथमिक",
+    callAction: "कॉल करें",
+    helpline112Desc: "राष्ट्रीय आपातकालीन (पुलिस, दमकल, चिकित्सा)",
+    helpline108Desc: "गुजरात आपातकालीन चिकित्सा एवं एम्बुलेंस",
+    helpline1077Desc: "जिला आपदा नियंत्रण कक्ष",
+    helpline1070Desc: "गुजरात राज्य आपदा प्रबंधन प्राधिकरण (GSDMA)",
     call112: "112 - राष्ट्रीय आपातकालीन (पुलिस, दमकल, एम्बुलेंस)",
     call108: "108 - गुजरात आपातकालीन एम्बुलेंस सेवा",
     call1077: "1077 - जिला आपदा नियंत्रण कक्ष",
@@ -242,8 +284,19 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
 
     liveMapTitle: "राज्यव्यापी आपदा मानचित्र",
     liveMapSubtitle: "गुजरात के जिलों में सत्यापित घटनाएं एवं सुरक्षित क्षेत्र (गोपनीयता सुरक्षित)",
+    liveMapFeeds: "गुजरात SEOC एवं NDMA फ़ीड",
+    activeCountLabel: "सक्रिय",
+    noActiveDisastersTitle: "इस क्षेत्र में कोई सक्रिय आपदा दर्ज नहीं है।",
+    noActiveDisastersSubtitle: "गुजरात के सभी निगरानी क्षेत्र सामान्य हैं।",
+    confirmedIncidentsTitle: "पुष्ट आपातकालीन घटनाएं",
+    listedCountLabel: "सूचीबद्ध",
+    noVerifiedIncidents: "कोई सक्रिय सत्यापित घटना नहीं है।",
+    locateAction: "नक्शे पर देखें",
     recentActivityTitle: "आपकी हालिया रिपोर्टें",
+    loadingReports: "आपकी रिपोर्ट्स लोड हो रही हैं...",
     noReportsYet: "आपने अभी तक कोई आपदा रिपोर्ट दर्ज नहीं की है।",
+    noReportsHint:
+      "जब आप बाढ़, चक्रवात या आग की रिपोर्ट दर्ज करते हैं, तो उसका सत्यापन और राहत विवरण यहाँ दिखाई देगा।",
     reportNow: "आपातकालीन रिपोर्ट दर्ज करें",
 
     formTitle: "आपदा घटना की रिपोर्ट दर्ज करें",
@@ -324,7 +377,14 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
       "માત્ર ગંભીર જીવન જોખમ સમયે જ ઉપયોગ કરવો. તમારું GPS લોકેશન સીધું આપત્તિ કંટ્રોલ રૂમને મોકલાય છે.",
     activeAdvisories: "રાજ્ય આપત્તિ ચેતવણીઓ (NDMA / સચેત)",
     helplineTitle: "24x7 ગુજરાત આપાતકાલીન હેલ્પલાઇન",
+    helplineSubtitle: "ગુજરાતભરમાં સત્તાવાર ટોલ-ફ્રી હેલ્પલાઇન",
     tollFree: "ટોલ ફ્રી",
+    primaryLabel: "મુખ્ય",
+    callAction: "કૉલ કરો",
+    helpline112Desc: "રાષ્ટ્રીય કટોકટી (પોલીસ, ફાયર, તબીબી)",
+    helpline108Desc: "ગુજરાત આપાતકાલીન તબીબી અને એમ્બ્યુલન્સ",
+    helpline1077Desc: "જિલ્લા આપત્તિ નિયંત્રણ કક્ષ",
+    helpline1070Desc: "ગુજરાત રાજ્ય આપત્તિ વ્યવસ્થાપન (GSDMA)",
     call112: "112 - રાષ્ટ્રીય કટોકટી (પોલીસ, ફાયર, એમ્બ્યુલન્સ)",
     call108: "108 - ગુજરાત આપાતકાલીન એમ્બ્યુલન્સ સેવા",
     call1077: "1077 - જિલ્લા આપત્તિ નિયંત્રણ કક્ષ",
@@ -332,8 +392,19 @@ export const TRANSLATIONS: Record<LanguageCode, Translations> = {
 
     liveMapTitle: "રાજ્યવ્યાપી આપત્તિ નકશો",
     liveMapSubtitle: "ગુજરાતના જિલ્લાઓમાં ચકાસાયેલ બનાવો અને સલામત વિસ્તારો (ગોપનીયતા સુરક્ષિત)",
+    liveMapFeeds: "ગુજરાત SEOC અને NDMA ફીડ",
+    activeCountLabel: "સક્રિય",
+    noActiveDisastersTitle: "આ વિસ્તારમાં કોઈ સક્રિય આપત્તિ નોંધાઈ નથી.",
+    noActiveDisastersSubtitle: "ગુજરાતના તમામ દેખરેખ હેઠળના વિસ્તારો સામાન્ય છે.",
+    confirmedIncidentsTitle: "ચકાસાયેલ આપાતકાલીન ઘટનાઓ",
+    listedCountLabel: "સૂચિબદ્ધ",
+    noVerifiedIncidents: "કોઈ સક્રિય ચકાસાયેલ ઘટના નથી.",
+    locateAction: "નકશા પર જુઓ",
     recentActivityTitle: "તમારા તાજેતરના અહેવાલો",
+    loadingReports: "તમારા રિપોર્ટ્સ લોડ થઈ રહ્યા છે...",
     noReportsYet: "તમે હજુ સુધી કોઈ આપત્તિ રિપોર્ટ નોંધાવ્યો નથી.",
+    noReportsHint:
+      "જ્યારે તમે પૂર, વાવાઝોડા અથવા આગની જાણ કરશો, ત્યારે તેની ચકાસણી અને પ્રતિભાવની વિગતો અહીં દેખાશે.",
     reportNow: "આપાતકાલીન રિપોર્ટ નોંધાવો",
 
     formTitle: "આપત્તિ ઘટનાની વિગત નોંધાવો",

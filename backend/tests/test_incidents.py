@@ -286,3 +286,64 @@ def test_duplicate_candidates_link_dismiss_and_merge(client, make, sql):
     # Originals are never deleted.
     assert sql.execute("SELECT COUNT(*) AS n FROM incidents WHERE incident_id = ANY(%s)",
                        ([a["incident_id"], b["incident_id"], c["incident_id"], d["incident_id"]],)).fetchone()["n"] == 4
+
+
+def test_incident_clusters_and_batch_merge_dismiss(client, make, sql):
+    staff = make.staff()
+    a = make.incident(
+        latitude=23.1885,
+        longitude=72.6289,
+        address_text="Dhirubhai Ambani University, Gandhinagar",
+        description="Waterlogging near campus gate after heavy rain",
+    )
+    sos = make.incident(
+        latitude=23.1892,
+        longitude=72.6294,
+        address_text="Device location at SOS time",
+        description="CRITICAL SOS BROADCAST: Citizen triggered one-tap emergency distress signal.",
+    )
+    far = make.incident(latitude=21.1702, longitude=72.8311, address_text="Adajan, Surat")
+
+    res = client.get(f"{BASE}/incidents/clusters?radius_m=3000&window_hours=12&limit=200", headers=staff["headers"])
+    assert res.status_code == 200, res.text
+    clusters = res.json()["clusters"]
+    matching = [cl for cl in clusters if {str(a["incident_id"]), str(sos["incident_id"])} <= set(cl["incident_ids"])]
+    assert len(matching) == 1
+    assert matching[0]["has_sos"] is True
+    assert str(far["incident_id"]) not in matching[0]["incident_ids"]
+
+    # Merge SOS into the campus report
+    merged = client.post(
+        f"{BASE}/incidents/clusters/decide",
+        headers=staff["headers"],
+        json={
+            "canonical_incident_id": str(a["incident_id"]),
+            "candidate_ids": [str(sos["incident_id"])],
+            "action": "MERGE",
+            "rationale": "Same campus flood event",
+        },
+    )
+    assert merged.status_code == 200, merged.text
+    assert merged.json()["processed_count"] == 1
+    sos_row = sql.execute(
+        "SELECT status, canonical_incident_id FROM incidents WHERE incident_id = %s",
+        (sos["incident_id"],),
+    ).fetchone()
+    assert sos_row == {"status": "REJECTED", "canonical_incident_id": a["incident_id"]}
+
+    # Separate cluster dismiss stops future suggestions
+    x = make.incident(latitude=22.3039, longitude=70.8022, address_text="Race Course, Rajkot")
+    y = make.incident(latitude=22.3045, longitude=70.8030, address_text="Yagnik Road, Rajkot")
+    dismiss = client.post(
+        f"{BASE}/incidents/clusters/decide",
+        headers=staff["headers"],
+        json={
+            "canonical_incident_id": str(x["incident_id"]),
+            "candidate_ids": [str(y["incident_id"])],
+            "action": "DISMISS",
+            "rationale": "Unrelated incidents",
+        },
+    )
+    assert dismiss.status_code == 200
+    after = client.get(f"{BASE}/incidents/clusters?radius_m=3000&window_hours=12&limit=200", headers=staff["headers"]).json()
+    assert not any({str(x["incident_id"]), str(y["incident_id"])} <= set(cl["incident_ids"]) for cl in after["clusters"])
