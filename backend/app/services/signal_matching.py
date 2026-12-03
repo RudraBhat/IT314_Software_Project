@@ -69,7 +69,7 @@ RULES: dict[str, Any] = {
 }
 NOTE = (
     "Advisory only. ranking_score (0-100) orders suggestions by distance, time, wording, disaster concepts, "
-    "location names, and help-need alarms. Review before merging or ignoring."
+    "location names, and help-need alarms; it is not a probability. Review before merging or ignoring."
 )
 
 _STOPWORDS = frozenset({
@@ -553,7 +553,7 @@ def _build_cluster_records(
 
     summary_groups.sort(key=_order_key)
     rich_clusters.sort(key=_order_key)
-    for idx, (sg, rc) in enumerate(zip(summary_groups, rich_clusters), 1):
+    for idx, (sg, rc) in enumerate(zip(summary_groups, rich_clusters, strict=True), 1):
         sg["group_id"] = f"G{idx}"
         rc["group_id"] = f"G{idx}"
     return summary_groups, rich_clusters

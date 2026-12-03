@@ -226,7 +226,7 @@ def test_missing_and_conflicting_labels_via_endpoint(client, make):
     (similar,) = [p for p in data["pairs"] if {p["signal_a"]["signal_id"], p["signal_b"]["signal_id"]}
                   == {str(base["signal_id"]), str(no_label_similar["signal_id"])}]
     assert similar["label_agreement"] == "unknown"
-    assert any("no disaster label" in w for w in similar["warnings"])
+    assert any("no specific disaster label" in w for w in similar["warnings"])
     assert _pair_ids(data, [base["signal_id"], no_label_other["signal_id"]]) == []
     assert _pair_ids(data, [base["signal_id"], conflict_other["signal_id"]]) == []
 
