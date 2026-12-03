@@ -81,8 +81,8 @@ export function UnifiedSiteHeader({
   return (
     <>
       <SiteHeader subtitle="Gujarat Emergency Portal" maxWidth="max-w-7xl" badge={badge} brandHref={home}>
-        <nav aria-label="Main" className="flex min-w-0 items-center gap-2">
-          <NavLink href={workLink[0]} hideBelow="sm" active={isActive(workLink[0])}>
+        <nav aria-label="Main" className="flex shrink-0 items-center gap-1">
+          <NavLink href={workLink[0]} hideBelow="lg" active={isActive(workLink[0])}>
             {workLink[1]}
           </NavLink>
           <NavDivider />
@@ -97,7 +97,7 @@ export function UnifiedSiteHeader({
           </NavLink>
           {!isStaff && (
             <NavLink href="/report" variant="primary" active={isActive("/report")}>
-              Report<span className="hidden sm:inline"> Incident</span>
+              Report<span className="hidden xl:inline"> Incident</span>
             </NavLink>
           )}
         </nav>
@@ -106,16 +106,20 @@ export function UnifiedSiteHeader({
         {children}
 
         {/* Citizens keep their notification bell on every page, not only on the dashboard. */}
-        {signedIn && session?.role === "NORMAL_USER" && <NotificationBell />}
+        {signedIn && session?.role === "NORMAL_USER" && (
+          <div className="shrink-0">
+            <NotificationBell />
+          </div>
+        )}
 
         {loading ? (
           <span
-            className="hidden h-9 w-40 animate-pulse rounded-lg bg-white/10 sm:inline-block"
+            className="hidden h-9 w-40 animate-pulse rounded-lg bg-white/10 lg:inline-block"
             role="status"
             aria-label="Checking sign-in"
           />
         ) : signedIn ? (
-          <div className="hidden border-l border-white/20 pl-3 sm:block">
+          <div className="hidden shrink-0 border-l border-white/20 pl-3 lg:block">
             <HeaderAccount
               name={session?.name || "My Account"}
               detail={session?.email || ROLE_LABEL[session?.role ?? ""]}
