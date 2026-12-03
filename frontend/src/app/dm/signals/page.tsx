@@ -22,6 +22,15 @@ interface SignalItem {
     priority?: string | null;
     uncertainty?: string | null;
     factors?: Array<{ name?: string; detail?: string; weight?: number }>;
+    needs?: {
+      tags?: string[];
+      aid_types?: string[];
+      team_capabilities?: string[];
+      evidence_terms?: Record<string, string[]>;
+      sources?: Record<string, string>;
+      language?: string;
+      advisory?: boolean;
+    };
   } | null;
   status: "PENDING" | "PROMOTED" | "MERGED" | "DISMISSED";
   promoted_incident_id?: string | null;
@@ -40,6 +49,19 @@ const SCENARIO_OPTIONS = [
   { value: "cyclone", label: "Cyclone / Coastal Flooding" },
   { value: "industrial_fire", label: "Industrial / Building Fire" },
 ];
+
+const HELP_NEED_LABELS: Record<string, string> = {
+  water: "Water",
+  food: "Food",
+  shelter: "Shelter",
+  medical_help: "Medical help",
+  search_and_rescue: "Search & rescue",
+};
+
+const NEED_SOURCE_LABELS: Record<string, string> = {
+  english_model: "English model",
+  word_list: "multilingual rules",
+};
 
 export default function SignalsPage() {
   const { can } = useStaff();
@@ -275,7 +297,7 @@ export default function SignalsPage() {
                       </span>
                     )}
                   </td>
-                  <td className="px-4 py-3 align-top whitespace-nowrap">
+                  <td className="px-4 py-3 align-top max-w-64 whitespace-normal">
                     {sig.ai_label && ["CYCLONE", "URBAN_FLOODING", "INDUSTRIAL_FIRE"].includes(sig.ai_label.toUpperCase()) ? (
                       <div>
                         <Badge tone="info">{sig.ai_label}</Badge>
@@ -293,6 +315,47 @@ export default function SignalsPage() {
                     )}
                     {sig.ai_details?.uncertainty && (
                       <p className="mt-1 max-w-48 whitespace-normal text-[11px] text-muted">{sig.ai_details.uncertainty}</p>
+                    )}
+                    {sig.ai_details?.needs && (
+                      <div className="mt-2 max-w-56 border-t border-border pt-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[10px] font-semibold uppercase tracking-wide text-muted">Help needs</span>
+                          {sig.ai_details.needs.advisory !== false && <Badge tone="ai">Advisory</Badge>}
+                          {sig.ai_details.needs.language && (
+                            <span className="text-[10px] font-mono uppercase text-muted">{sig.ai_details.needs.language}</span>
+                          )}
+                        </div>
+                        {sig.ai_details.needs.tags?.length ? (
+                          <>
+                            <div className="mt-1 flex flex-wrap gap-1">
+                              {sig.ai_details.needs.tags.map((tag) => (
+                                <Badge key={tag} tone="medium">{HELP_NEED_LABELS[tag] ?? tag.replaceAll("_", " ")}</Badge>
+                              ))}
+                            </div>
+                            {sig.ai_details.needs.tags.map((tag) => {
+                              const terms = sig.ai_details?.needs?.evidence_terms?.[tag] ?? [];
+                              if (terms.length === 0) return null;
+                              const source = NEED_SOURCE_LABELS[sig.ai_details?.needs?.sources?.[tag] ?? ""];
+                              return (
+                                <p key={`${tag}-evidence`} className="mt-1 text-[10px] text-muted">
+                                  <span className="font-semibold text-foreground">{HELP_NEED_LABELS[tag] ?? tag}: </span>
+                                  {terms.join(", ")}
+                                  {source && <span> · {source}</span>}
+                                </p>
+                              );
+                            })}
+                            {sig.ai_details.needs.aid_types?.length ? (
+                              <p className="mt-1 text-[10px] text-muted">Aid types: {sig.ai_details.needs.aid_types.join(", ")}</p>
+                            ) : null}
+                            {sig.ai_details.needs.team_capabilities?.length ? (
+                              <p className="mt-1 text-[10px] text-muted">Team capabilities: {sig.ai_details.needs.team_capabilities.join(", ")}</p>
+                            ) : null}
+                          </>
+                        ) : (
+                          <p className="mt-1 text-[11px] text-muted">No help needs suggested.</p>
+                        )}
+                        <p className="mt-1 text-[10px] text-muted">Review evidence before recording aid or dispatch needs.</p>
+                      </div>
                     )}
                   </td>
                   <td className="px-4 py-3 align-top whitespace-nowrap">
