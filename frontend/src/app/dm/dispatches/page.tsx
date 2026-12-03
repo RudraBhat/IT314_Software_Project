@@ -37,7 +37,7 @@ function Dispatches() {
     active: view === "active" || undefined,
     overdue: view === "overdue" || undefined,
     page,
-    limit: 25,
+    limit: Number(params.get("limit") || "20"),
   });
 
   return (
@@ -124,7 +124,14 @@ function Dispatches() {
             </ul>
           )}
           <div className="border-t border-border px-5 py-3">
-            <Pagination page={data.page} pages={data.pages} total={data.total} onPage={(p) => router.replace(`${pathname}?view=${view}&page=${p}`)} />
+            <Pagination
+              page={data.page}
+              pages={data.pages}
+              total={data.total}
+              onPage={(p) => router.replace(`${pathname}?view=${view}&page=${p}&limit=${params.get("limit") || "20"}`)}
+              pageSize={Number(params.get("limit") || "20")}
+              onPageSize={(s) => router.replace(`${pathname}?view=${view}&page=1&limit=${s}`)}
+            />
           </div>
         </Card>
       )}

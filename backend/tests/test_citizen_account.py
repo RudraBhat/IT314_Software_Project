@@ -165,6 +165,7 @@ def test_account_deletion_needs_the_password_and_no_open_reports(client, make, s
 
 def test_account_deletion_erases_personal_details_and_ends_access(client, make, sql):
     citizen = make.citizen(password="Valid-pass1!")
+    login = client.post("/api/v1/auth/login", json={"email": citizen["email"], "password": "Valid-pass1!"}).json()
     iid = _report(client, citizen)
     sql.execute(
         "UPDATE incidents SET status = 'RESOLVED', verified_priority = 'HIGH', verified_at = now() WHERE incident_id = %s",
@@ -180,6 +181,12 @@ def test_account_deletion_erases_personal_details_and_ends_access(client, make, 
     assert row["phone"] is None and row["status"] == "DISABLED"
     assert client.get(PROFILE, headers=citizen["headers"]).status_code == 401
     assert client.post("/api/v1/auth/login", json={"email": citizen["email"], "password": "Valid-pass1!"}).status_code == 401
+    assert client.post("/api/v1/auth/refresh", json={"refresh_token": login["refresh_token"]}).status_code == 401
+    revoked = sql.execute(
+        "SELECT revoked_reason FROM refresh_tokens WHERE user_id = %s ORDER BY created_at DESC LIMIT 1",
+        (citizen["user_id"],),
+    ).fetchone()
+    assert revoked is not None and revoked["revoked_reason"] == "ACCOUNT_DELETED"
     kept = sql.execute("SELECT 1 FROM incidents WHERE incident_id = %s", (iid,)).fetchone()
     assert kept is not None  # the report stays on record for the audit trail
     audit_row = sql.execute(

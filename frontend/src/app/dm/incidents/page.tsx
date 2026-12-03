@@ -37,7 +37,7 @@ function Incidents() {
     withdrawal_requested: params.get("withdrawal_requested") === "true" ? true : undefined,
     sort: params.get("sort") ?? "newest",
     page: Number(params.get("page") ?? 1),
-    limit: 25,
+    limit: Number(params.get("limit") || "20"),
   };
   const { data, error, loading, reload } = useQuery<Paged<IncidentRow>>("incidents", query);
 
@@ -215,7 +215,14 @@ function Incidents() {
             </div>
           )}
           <div className="border-t border-border px-5 py-3">
-            <Pagination page={data.page} pages={data.pages} total={data.total} onPage={(p) => update({ page: String(p) })} />
+            <Pagination
+              page={data.page}
+              pages={data.pages}
+              total={data.total}
+              onPage={(p) => update({ page: String(p) })}
+              pageSize={query.limit}
+              onPageSize={(s) => update({ limit: String(s) })}
+            />
           </div>
         </Card>
       )}
