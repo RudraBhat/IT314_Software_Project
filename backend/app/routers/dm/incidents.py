@@ -1,5 +1,6 @@
 """Incident queue, detail, verification, priority, duplicates and closure (DM-FR-02..04, 06, 15)."""
 
+import itertools
 import uuid
 from datetime import UTC, date, datetime
 from typing import Annotated, Literal
@@ -25,7 +26,13 @@ from app.common import (
 from app.errors import ApiError, conflict, not_found
 from app.services.duplicate_similarity import METHOD as SIMILARITY_METHOD
 from app.services.duplicate_similarity import WEIGHTS as SIMILARITY_WEIGHTS
-from app.services.duplicate_similarity import score_candidates
+from app.services.duplicate_similarity import (
+    build_incident_clusters,
+    combined_score,
+    is_sos_report,
+    score_candidates,
+    text_similarity,
+)
 from app.services.incidents import (
     check_version,
     ensure_open,
@@ -38,8 +45,8 @@ from app.services.incidents import (
 
 router = APIRouter()
 
-DUPLICATE_RADIUS_M = 1000
-DUPLICATE_WINDOW_HOURS = 6
+DUPLICATE_RADIUS_M = 3000
+DUPLICATE_WINDOW_HOURS = 12
 
 # A citizen's "please withdraw my report" is stored as a status-history row (see routers/citizen.py).
 # It only matters while the report can still be withdrawn; after dispatch or closure it is stale.
@@ -176,6 +183,237 @@ def _actions(row: dict, principal: Principal) -> dict:
         "reopen": s == "CLOSED" and principal.has("CLOSURE"),
         "ai_triage": open_,
         "message_agencies": open_,
+    }
+
+
+_CLUSTER_PAIR_SQL = """
+WITH dismissed AS (
+    SELECT LEAST(entity_id, (after_state->>'candidate_id')::uuid) AS a_id,
+           GREATEST(entity_id, (after_state->>'candidate_id')::uuid) AS b_id
+    FROM audit_logs
+    WHERE action = 'DUPLICATE_DISMISSED'
+      AND entity_type = 'incident'
+      AND after_state ? 'candidate_id'
+)
+SELECT a.incident_id AS a_id, a.incident_ref AS a_ref, a.status AS a_status,
+       lower(a.scenario::text) AS a_scenario, a.address_text AS a_address,
+       a.description AS a_description, a.people_affected AS a_people_affected,
+       a.submitted_at AS a_submitted_at, a.latitude::float AS a_lat, a.longitude::float AS a_lon,
+       b.incident_id AS b_id, b.incident_ref AS b_ref, b.status AS b_status,
+       lower(b.scenario::text) AS b_scenario, b.address_text AS b_address,
+       b.description AS b_description, b.people_affected AS b_people_affected,
+       b.submitted_at AS b_submitted_at, b.latitude::float AS b_lat, b.longitude::float AS b_lon,
+       CASE WHEN a.geom IS NOT NULL AND b.geom IS NOT NULL
+            THEN round(ST_Distance(a.geom, b.geom)::numeric)::int END AS distance_m,
+       round(abs(EXTRACT(EPOCH FROM (a.submitted_at - b.submitted_at))) / 60)::int AS minutes_apart,
+       (a.address_text IS NOT NULL AND b.address_text IS NOT NULL
+        AND lower(a.address_text) = lower(b.address_text)
+        AND lower(a.address_text) <> 'device location at sos time') AS same_address
+FROM incidents a
+JOIN incidents b
+  ON a.incident_id < b.incident_id
+ AND b.status IN ('SUBMITTED', 'NEEDS_INFORMATION', 'VERIFIED', 'DISPATCHED')
+ AND b.canonical_incident_id IS NULL
+ AND a.scenario = b.scenario
+ AND abs(EXTRACT(EPOCH FROM (a.submitted_at - b.submitted_at))) <= %(window)s * 3600
+ AND (
+       (a.geom IS NOT NULL AND b.geom IS NOT NULL AND ST_DWithin(a.geom, b.geom, %(radius)s))
+    OR (a.address_text IS NOT NULL AND b.address_text IS NOT NULL
+        AND lower(a.address_text) = lower(b.address_text)
+        AND lower(a.address_text) <> 'device location at sos time')
+ )
+ AND NOT EXISTS (
+     SELECT 1 FROM dismissed d
+     WHERE d.a_id = a.incident_id AND d.b_id = b.incident_id
+ )
+WHERE a.status IN ('SUBMITTED', 'NEEDS_INFORMATION', 'VERIFIED', 'DISPATCHED')
+  AND a.canonical_incident_id IS NULL
+ORDER BY GREATEST(a.submitted_at, b.submitted_at) DESC, distance_m NULLS LAST, minutes_apart
+LIMIT 5000
+"""
+
+
+def _incident_summary(row: dict, prefix: str) -> dict:
+    desc = row[f"{prefix}description"] or ""
+    addr = row[f"{prefix}address"]
+    status = row[f"{prefix}status"]
+    return {
+        "incident_id": row[f"{prefix}id"],
+        "incident_ref": row[f"{prefix}ref"],
+        "status": status,
+        "scenario": row[f"{prefix}scenario"],
+        "address_text": addr,
+        "description_excerpt": desc[:220],
+        "people_affected": row[f"{prefix}people_affected"],
+        "submitted_at": row[f"{prefix}submitted_at"],
+        "latitude": row[f"{prefix}lat"],
+        "longitude": row[f"{prefix}lon"],
+        "is_sos": is_sos_report(desc, addr),
+        "can_merge": status in ("SUBMITTED", "NEEDS_INFORMATION"),
+    }
+
+
+@router.get("/incidents/clusters")
+def cluster_incidents(
+    principal: DMUser,
+    radius_m: Annotated[int, Query(ge=200, le=50000)] = DUPLICATE_RADIUS_M,
+    window_hours: Annotated[int, Query(ge=1, le=168)] = DUPLICATE_WINDOW_HOURS,
+    limit: Annotated[int, Query(ge=1, le=200)] = 100,
+):
+    """Advisory clustering across open citizen/SOS incidents so dispatchers can review and merge duplicates."""
+    with db.read_only() as conn:
+        rows = conn.execute(_CLUSTER_PAIR_SQL, {"radius": radius_m, "window": window_hours}).fetchall()
+
+    pairs = []
+    for r in rows:
+        a = _incident_summary(r, "a_")
+        b = _incident_summary(r, "b_")
+        text = text_similarity(r["a_description"], r["b_description"])
+        effective_text = max(text, 0.50) if (a["is_sos"] or b["is_sos"]) else text
+        score = combined_score(
+            text=effective_text,
+            distance_m=r["distance_m"],
+            minutes_apart=r["minutes_apart"],
+            same_address=bool(r["same_address"]),
+            radius_m=radius_m,
+            window_hours=window_hours,
+        )
+        pairs.append({
+            "a": a,
+            "b": b,
+            "distance_m": r["distance_m"],
+            "minutes_apart": r["minutes_apart"],
+            "score": score,
+        })
+
+    clusters = build_incident_clusters(pairs)
+    return {
+        "method": SIMILARITY_METHOD,
+        "advisory": True,
+        "requires_human_review": True,
+        "rules": {"radius_m": radius_m, "window_hours": window_hours},
+        "clusters": clusters[:limit],
+        "clusters_total": len(clusters),
+    }
+
+
+class IncidentClusterDecision(BaseModel):
+    canonical_incident_id: uuid.UUID
+    candidate_ids: list[uuid.UUID] = Field(min_length=1, max_length=25)
+    action: Literal["LINK", "MERGE", "DISMISS"]
+    rationale: str = Rationale
+
+
+@router.post("/incidents/clusters/decide")
+def decide_incident_cluster(body: IncidentClusterDecision, principal: DMUser):
+    """Apply LINK, MERGE, or DISMISS across one canonical incident and one or more clustered candidates."""
+    candidates = [cid for cid in dict.fromkeys(body.candidate_ids) if cid != body.canonical_incident_id]
+    if not candidates:
+        raise ApiError(422, "VALIDATION_FAILED", "Select at least one other incident besides the primary incident")
+    all_ids = sorted([body.canonical_incident_id, *candidates])
+
+    with db.transaction() as conn:
+        rows = {
+            r["incident_id"]: r
+            for r in conn.execute(
+                "SELECT * FROM incidents WHERE incident_id = ANY(%s) ORDER BY incident_id FOR UPDATE",
+                (all_ids,),
+            ).fetchall()
+        }
+        if len(rows) != len(all_ids):
+            raise not_found("Incident")
+
+        canonical = rows[body.canonical_incident_id]
+        ensure_open(canonical)
+
+        if body.action == "DISMISS":
+            dismissed_pairs = 0
+            for a_id, b_id in itertools.combinations(all_ids, 2):
+                audit.record(
+                    conn,
+                    actor=principal,
+                    action="DUPLICATE_DISMISSED",
+                    entity_type="incident",
+                    entity_id=a_id,
+                    rationale=body.rationale,
+                    after={"candidate_id": str(b_id)},
+                    ip=principal.ip,
+                )
+                dismissed_pairs += 1
+            return {"action": "DISMISS", "dismissed_pairs": dismissed_pairs}
+
+        if canonical["canonical_incident_id"] is not None:
+            raise conflict(
+                "ALREADY_LINKED",
+                "This incident is itself linked as a duplicate. Open its canonical incident instead.",
+            )
+
+        linked_refs: list[str] = []
+        for cid in candidates:
+            candidate = rows[cid]
+            ensure_open(candidate)
+            if candidate["canonical_incident_id"] not in (None, body.canonical_incident_id):
+                raise conflict("ALREADY_LINKED", f"{candidate['incident_ref']} is already linked to another incident")
+            if conn.execute("SELECT 1 FROM incidents WHERE canonical_incident_id = %s LIMIT 1", (cid,)).fetchone():
+                raise conflict(
+                    "ALREADY_LINKED",
+                    f"{candidate['incident_ref']} has its own linked duplicates; choose it as primary instead.",
+                )
+            if body.action == "MERGE" and candidate["status"] not in ("SUBMITTED", "NEEDS_INFORMATION"):
+                raise conflict(
+                    "INVALID_TRANSITION",
+                    f"{candidate['incident_ref']} is {candidate['status']}; only unverified reports can be merged (use Link instead).",
+                )
+
+            conn.execute(
+                "UPDATE incidents SET canonical_incident_id = %s, version = version + 1 WHERE incident_id = %s",
+                (body.canonical_incident_id, cid),
+            )
+            locked_cand = lock_incident(conn, cid)
+            audit.record(
+                conn,
+                actor=principal,
+                action="DUPLICATE_LINKED",
+                entity_type="incident",
+                entity_id=cid,
+                rationale=body.rationale,
+                after={"canonical_incident_id": str(body.canonical_incident_id)},
+                ip=principal.ip,
+            )
+            audit.record(
+                conn,
+                actor=principal,
+                action="DUPLICATE_LINKED",
+                entity_type="incident",
+                entity_id=body.canonical_incident_id,
+                rationale=body.rationale,
+                after={"linked_candidate_id": str(cid)},
+                ip=principal.ip,
+            )
+            if body.action == "MERGE":
+                update_incident(
+                    conn,
+                    principal,
+                    locked_cand,
+                    action="INCIDENT_REJECTED",
+                    rationale=f"Duplicate of {canonical['incident_ref']}: {body.rationale}",
+                    to_status="REJECTED",
+                )
+            linked_refs.append(candidate["incident_ref"])
+
+        note_text = (
+            f"Cluster {body.action.lower()}: {', '.join(linked_refs)} -> {canonical['incident_ref']} ({body.rationale})"
+        )[:1000]
+        conn.execute(
+            "INSERT INTO incident_notes (incident_id, author_id, body) VALUES (%s, %s, %s)",
+            (body.canonical_incident_id, principal.user_id, note_text),
+        )
+
+    return {
+        "action": body.action,
+        "canonical_incident_id": body.canonical_incident_id,
+        "canonical_incident_ref": canonical["incident_ref"],
+        "processed_count": len(candidates),
     }
 
 
