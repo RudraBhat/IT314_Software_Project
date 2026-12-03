@@ -304,7 +304,7 @@ def test_incident_clusters_and_batch_merge_dismiss(client, make, sql):
     )
     far = make.incident(latitude=21.1702, longitude=72.8311, address_text="Adajan, Surat")
 
-    res = client.get(f"{BASE}/incidents/clusters?radius_m=3000&window_hours=12", headers=staff["headers"])
+    res = client.get(f"{BASE}/incidents/clusters?radius_m=3000&window_hours=12&limit=200", headers=staff["headers"])
     assert res.status_code == 200, res.text
     clusters = res.json()["clusters"]
     matching = [cl for cl in clusters if {str(a["incident_id"]), str(sos["incident_id"])} <= set(cl["incident_ids"])]
@@ -345,5 +345,5 @@ def test_incident_clusters_and_batch_merge_dismiss(client, make, sql):
         },
     )
     assert dismiss.status_code == 200
-    after = client.get(f"{BASE}/incidents/clusters?radius_m=3000&window_hours=12", headers=staff["headers"]).json()
+    after = client.get(f"{BASE}/incidents/clusters?radius_m=3000&window_hours=12&limit=200", headers=staff["headers"]).json()
     assert not any({str(x["incident_id"]), str(y["incident_id"])} <= set(cl["incident_ids"]) for cl in after["clusters"])

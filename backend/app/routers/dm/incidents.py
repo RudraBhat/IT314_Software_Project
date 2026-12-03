@@ -228,8 +228,8 @@ JOIN incidents b
  )
 WHERE a.status IN ('SUBMITTED', 'NEEDS_INFORMATION', 'VERIFIED', 'DISPATCHED')
   AND a.canonical_incident_id IS NULL
-ORDER BY distance_m NULLS LAST, minutes_apart
-LIMIT 500
+ORDER BY GREATEST(a.submitted_at, b.submitted_at) DESC, distance_m NULLS LAST, minutes_apart
+LIMIT 5000
 """
 
 
@@ -258,7 +258,7 @@ def cluster_incidents(
     principal: DMUser,
     radius_m: Annotated[int, Query(ge=200, le=50000)] = DUPLICATE_RADIUS_M,
     window_hours: Annotated[int, Query(ge=1, le=168)] = DUPLICATE_WINDOW_HOURS,
-    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    limit: Annotated[int, Query(ge=1, le=200)] = 100,
 ):
     """Advisory clustering across open citizen/SOS incidents so dispatchers can review and merge duplicates."""
     with db.read_only() as conn:
