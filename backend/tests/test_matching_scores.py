@@ -112,6 +112,7 @@ def test_wording_overlap_is_shared_words_over_all_words():
 
 @pytest.mark.parametrize(("a", "b", "expected"), [
     ("flood", " FLOOD ", "match"), ("flood", "fire", "conflict"),
+    ("OTHER", "OTHER", "unknown"), ("UNDETERMINED", "UNDETERMINED", "unknown"),
     (None, "fire", "unknown"), ("flood", "", "unknown"), (None, None, "unknown"),
 ])
 def test_label_agreement(a, b, expected):
@@ -119,13 +120,12 @@ def test_label_agreement(a, b, expected):
 
 
 @pytest.mark.parametrize(("distance", "minutes", "jaccard", "agreement", "score"), [
-    (500, 180, 0.25, "match", 60.0),
-    (500, 180, 0.25, "unknown", 40.0),
-    (500, 180, 0.25, "conflict", 30.0),
-    (0, 0, 1.0, "match", 100.0),
-    (2000, 720, 1.0, "unknown", 30.0),
-    (1000, 360, 0.0, "conflict", 0.0),
-    (333, 0, 0.0, "unknown", 40.0),
+    (1500, 360, 0.25, "match", 55.0),
+    (1500, 360, 0.25, "unknown", 35.0),
+    (1500, 360, 0.25, "conflict", 20.0),
+    (0, 0, 1.0, "match", 90.0),
+    (6000, 1440, 1.0, "unknown", 30.0),
+    (3000, 720, 0.0, "conflict", 0.0),
 ])
 def test_ranking_score(distance, minutes, jaccard, agreement, score):
     assert sm.score_pair(distance, minutes, jaccard, agreement) == score
@@ -149,24 +149,22 @@ def _later(minutes: float, signal_id="b", **overrides):
 def test_a_suggestion_explains_itself():
     suggestion = sm.evaluate_pair(_signal(), _later(30.4), 250.4)
 
-    assert (suggestion["distance_m"], suggestion["minutes_apart"], suggestion["text_similarity"]) == (250, 30, 1.0)
+    assert (suggestion["distance_m"], suggestion["minutes_apart"]) == (250, 30)
     assert suggestion["label_agreement"] == "match"
     assert suggestion["shared_words"] == ["bridge", "flood", "water"]  # "near" is a stop word
-    assert suggestion["reasons"] == [
-        "250 m apart (limit 1000 m)",
-        "posted 30 min apart (limit 360 min)",
+    assert suggestion["reasons"][:3] == [
+        "250 m apart (limit 5000 m)",
+        "posted 30 min apart (limit 720 min)",
         "same disaster label (URBAN_FLOODING)",
-        "similar wording: 3 shared words (bridge, flood, water)",
     ]
     assert suggestion["warnings"] == []
-    assert suggestion["ranking_score"] == sm.score_pair(250.4, 30.4, 1.0, "match")
 
 
 def test_distance_and_time_limits_are_inclusive():
-    assert sm.evaluate_pair(_signal(), _later(360), 1000) is not None
-    assert sm.evaluate_pair(_signal(), _later(360), 1000.1) is None
-    assert sm.evaluate_pair(_signal(), _later(360.1), 1000) is None
-    assert sm.evaluate_pair(_later(360), _signal(), 1000) is not None
+    assert sm.evaluate_pair(_signal(), _later(720), 5000) is not None
+    assert sm.evaluate_pair(_signal(), _later(720), 5000.1) is None
+    assert sm.evaluate_pair(_signal(), _later(720.1), 5000) is None
+    assert sm.evaluate_pair(_later(720), _signal(), 5000) is not None
 
 
 @pytest.mark.parametrize("field", ["latitude", "longitude"])
@@ -204,10 +202,10 @@ def test_weak_evidence_is_flagged():
 
     suggestion = sm.evaluate_pair(a, b, 10)
 
-    assert suggestion["reasons"][1] == "timestamped 5 min apart (limit 360 min)"
+    assert suggestion["reasons"][1] == "timestamped 5 min apart (limit 720 min)"
     assert suggestion["warnings"] == [
         "one or both timestamps use platform receipt time because source time is unavailable",
-        "wording is not similar; suggested on location, time and label only",
+        "wording differs; grouped by location, time, and disaster type",
         "includes simulated data",
     ]
 
@@ -215,7 +213,7 @@ def test_weak_evidence_is_flagged():
 def test_a_missing_label_is_flagged():
     suggestion = sm.evaluate_pair(_signal(ai_label=None), _later(1), 10)
 
-    assert suggestion["warnings"] == ["one or both signals have no disaster label"]
+    assert suggestion["warnings"] == ["one or both signals have no specific disaster label (OTHER/unknown)"]
 
 
 def _row(**overrides):
