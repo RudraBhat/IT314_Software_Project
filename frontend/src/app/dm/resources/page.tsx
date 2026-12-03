@@ -15,11 +15,12 @@ export default function ResourcesPage() {
   const [type, setType] = useState("");
   const [availableOnly, setAvailableOnly] = useState(false);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const { data, error, loading, reload } = useQuery<Paged<Resource>>("resources", {
     type: type || undefined,
     available_only: availableOnly || undefined,
     page,
-    limit: 25,
+    limit: pageSize,
   });
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Resource | null>(null);
@@ -85,7 +86,7 @@ export default function ResourcesPage() {
               </table>
             </div>
           )}
-          <div className="border-t border-border px-5 py-3"><Pagination page={data.page} pages={data.pages} total={data.total} onPage={setPage} /></div>
+          <div className="border-t border-border px-5 py-3"><Pagination page={data.page} pages={data.pages} total={data.total} onPage={setPage} pageSize={pageSize} onPageSize={(s) => { setPageSize(s); setPage(1); }} /></div>
         </Card>
       )}
       {creating && <ResourceForm onClose={() => setCreating(false)} onDone={() => { setCreating(false); reload(); }} />}

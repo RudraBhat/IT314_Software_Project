@@ -341,22 +341,56 @@ export const useToast = () => useContext(ToastContext);
 
 // -------------------------------------------------------------- pagination
 
-export function Pagination({ page, pages = 1, total, onPage }: { page: number; pages?: number; total: number; onPage: (p: number) => void }) {
+export function Pagination({
+  page,
+  pages = 1,
+  total,
+  onPage,
+  pageSize,
+  onPageSize,
+}: {
+  page: number;
+  pages?: number;
+  total: number;
+  onPage: (p: number) => void;
+  pageSize?: number;
+  onPageSize?: (size: number) => void;
+}) {
   const pageCount = pages ?? 1;
-  if (pageCount <= 1) return <p className="text-xs text-muted">{total} total</p>;
   return (
-    <nav className="flex items-center justify-between gap-3" aria-label="Pagination">
-      <p className="text-xs text-muted">
-        Page {page} of {pages} · {total} total
-      </p>
-      <div className="flex gap-2">
-        <Button size="sm" disabled={page <= 1} onClick={() => onPage(page - 1)}>
-          Previous
-        </Button>
-        <Button size="sm" disabled={page >= pages} onClick={() => onPage(page + 1)}>
-          Next
-        </Button>
+    <nav className="flex flex-wrap items-center justify-between gap-3" aria-label="Pagination">
+      <div className="flex items-center gap-3">
+        <p className="text-xs text-muted">
+          {pageCount <= 1 ? `${total} total` : `Page ${page} of ${pageCount} · ${total} total`}
+        </p>
+        {onPageSize && pageSize !== undefined && (
+          <label className="flex items-center gap-1.5 text-xs text-muted">
+            <span>Rows:</span>
+            <select
+              aria-label="Items per page"
+              value={pageSize}
+              onChange={(e) => onPageSize(Number(e.target.value))}
+              className="rounded-md border border-border bg-white px-2 py-1 text-xs font-medium text-ink focus:outline-none focus:ring-2 focus:ring-sky-500"
+            >
+              {[10, 20, 50].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </div>
+      {pageCount > 1 && (
+        <div className="flex gap-2">
+          <Button size="sm" disabled={page <= 1} onClick={() => onPage(page - 1)}>
+            Previous
+          </Button>
+          <Button size="sm" disabled={page >= pageCount} onClick={() => onPage(page + 1)}>
+            Next
+          </Button>
+        </div>
+      )}
     </nav>
   );
 }

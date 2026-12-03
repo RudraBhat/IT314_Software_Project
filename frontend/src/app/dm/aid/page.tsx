@@ -68,7 +68,8 @@ export default function AidPage() {
 function Contributions() {
   const [status, setStatus] = useState("REGISTERED");
   const [page, setPage] = useState(1);
-  const { data, error, loading, reload } = useQuery<Paged<Contribution>>("aid-contributions", { status: status || undefined, page, limit: 20 });
+  const [pageSize, setPageSize] = useState(20);
+  const { data, error, loading, reload } = useQuery<Paged<Contribution>>("aid-contributions", { status: status || undefined, page, limit: pageSize });
   const needs = useQuery<{ items: Need[] }>("needs");
   const { run, busy } = useAction();
   const [verify, setVerify] = useState<{ c: Contribution; decision: "VERIFIED" | "REJECTED" } | null>(null);
@@ -136,7 +137,7 @@ function Contributions() {
               ))}
             </ul>
           )}
-          <div className="border-t border-border px-5 py-3"><Pagination page={data.page} pages={data.pages} total={data.total} onPage={setPage} /></div>
+          <div className="border-t border-border px-5 py-3"><Pagination page={data.page} pages={data.pages} total={data.total} onPage={setPage} pageSize={pageSize} onPageSize={(s) => { setPageSize(s); setPage(1); }} /></div>
         </Card>
       )}
       <Dialog open={verify !== null} onClose={() => setVerify(null)} title={verify?.decision === "VERIFIED" ? "Verify contribution" : "Reject contribution"}
