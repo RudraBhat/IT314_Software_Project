@@ -596,11 +596,10 @@ def _run_adapter(adapter: Adapter, settings=None) -> IngestRunResult:
         _set_incremental_watermark(adapter, settings or get_settings())
         items = adapter.fetch()
         partial_failure = bool(getattr(adapter, "partial_failure", False))
-        message = (
-            "Some Bluesky search queries failed; the last successful watermark will be retried."
-            if adapter.name == "BLUESKY" and partial_failure
-            else None
-        )
+        if adapter.name == "BLUESKY" and partial_failure:
+            message = "Some Bluesky search queries failed; the last successful watermark will be retried."
+        else:
+            message = getattr(adapter, "partial_failure_message", None) if partial_failure else None
         if has_db:
             stored = _store_signals(items, settings) if adapter.kind == "signal" else _store_alerts(items)
         else:

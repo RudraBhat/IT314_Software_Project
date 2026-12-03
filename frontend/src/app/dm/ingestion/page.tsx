@@ -15,7 +15,12 @@ interface SourceHealth {
   successes_24h: number;
   partials_24h: number;
   failures_24h: number;
+  running_24h: number;
+  skipped_24h: number;
+  previews_24h: number;
+  other_24h: number;
   last_error: string | null;
+  last_error_status: string | null;
   last_error_at: string | null;
 }
 
@@ -32,7 +37,7 @@ interface PollResult {
   message: string | null;
 }
 
-const statusTone = (status: string) => status === "FAILED" ? "critical" : status === "SUCCESS" ? "low" : "info";
+const statusTone = (status: string) => status === "FAILED" ? "critical" : status === "SUCCESS" ? "low" : status === "PARTIAL" ? "medium" : "info";
 
 export default function IngestionHealthPage() {
   const { data, error, reload, loading } = useQuery<IngestionHealth>("ingestion/health", {});
@@ -81,9 +86,21 @@ export default function IngestionHealthPage() {
               </div>
               <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
                 <div><dt className="text-xs text-muted">Fetched / stored</dt><dd className="mt-1 font-medium">{source.items_fetched} / {source.items_stored}</dd></div>
-                <div><dt className="text-xs text-muted">Runs in 24 hours</dt><dd className="mt-1 font-medium">{source.runs_24h} <span className="text-xs text-muted">({source.successes_24h} ok, {source.partials_24h} partial, {source.failures_24h} failed)</span></dd></div>
+                <div className="col-span-2">
+                  <dt className="text-xs text-muted">Runs in 24 hours · {source.runs_24h} total</dt>
+                  <dd className="mt-1 text-xs text-foreground">
+                    {source.successes_24h} successful · {source.partials_24h} partial · {source.failures_24h} failed · {source.running_24h} running · {source.skipped_24h} skipped · {source.previews_24h} preview · {source.other_24h} other
+                  </dd>
+                </div>
               </dl>
-              {source.last_error && <div className="mt-4 rounded-md border border-critical/30 bg-critical/5 p-3 text-xs"><p className="font-semibold text-critical">Last error</p><p className="mt-1 break-words text-foreground">{source.last_error}</p></div>}
+              {source.last_error_at && (
+                <div className="mt-4 rounded-md border border-critical/30 bg-critical/5 p-3 text-xs">
+                  <p className="font-semibold text-critical">
+                    Most recent failure or partial run · {source.last_error_status ?? "Unknown"} · {new Date(source.last_error_at).toLocaleString()}
+                  </p>
+                  <p className="mt-1 break-words text-foreground">{source.last_error || "No error detail was recorded."}</p>
+                </div>
+              )}
             </Card>
           ))}
         </div>

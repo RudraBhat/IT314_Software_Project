@@ -2,6 +2,8 @@
 
 from pathlib import Path
 from unittest.mock import MagicMock
+from urllib.parse import parse_qs, urlparse
+from uuid import uuid4
 
 import pytest
 
@@ -122,6 +124,68 @@ def test_sachet_ingest_malformed_xml(client, tmp_path, monkeypatch):
         ).fetchone()
     assert run["status"] == "FAILED"
     assert run["error_message"] is not None
+
+
+@pytest.mark.db
+def test_sachet_ingest_skips_malformed_cap_item_and_keeps_valid_alert(
+    client, monkeypatch, sql
+):
+    """A malformed linked CAP item is isolated while valid items are stored as PARTIAL."""
+    test_token = "secret_ingest_token_48_chars_long_for_sachet_tests"
+    orig_settings = config.get_settings()
+    mock_settings = MagicMock(wraps=orig_settings)
+    mock_settings.ingest_token = test_token
+    mock_settings.sachet_feed_url = "https://sachet.ndma.gov.in/test-feed.xml"
+    mock_settings.database_url = orig_settings.database_url
+    monkeypatch.setattr("app.routers.internal.get_settings", lambda: mock_settings)
+    monkeypatch.setattr("app.services.ingest.sachet.get_settings", lambda: mock_settings)
+
+    valid_uid = f"SACHET-TEST-{uuid4().hex[:12]}"
+    feed_xml = """<rss><channel>
+      <item><link>https://sachet.ndma.gov.in/cap.xml?identifier=valid</link></item>
+      <item><link>https://sachet.ndma.gov.in/cap.xml?identifier=broken</link></item>
+    </channel></rss>"""
+    valid_xml = f"""<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">
+      <identifier>{valid_uid}</identifier><info><language>en-US</language><event>Flood</event>
+      <severity>Severe</severity><area><areaDesc>Gujarat, India</areaDesc>
+      <circle>23.0225,72.5714 100</circle></area></info>
+    </alert>"""
+
+    def mock_get_http_text(url: str) -> str:
+        if url.endswith("test-feed.xml"):
+            return feed_xml
+        identifier = parse_qs(urlparse(url).query).get("identifier", [""])[0]
+        return valid_xml if identifier == "valid" else "<alert><info>broken</alert>"
+
+    monkeypatch.setattr(
+        "app.services.ingest.sachet.SachetAdapter._get_http_text",
+        staticmethod(mock_get_http_text),
+    )
+    resp = client.post(
+        "/api/v1/internal/ingest/run?source=SACHET",
+        headers={"X-Ingest-Token": test_token},
+    )
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert data["status"] == "PARTIAL"
+    assert data["items_fetched"] == 1
+    assert data["items_stored"] == 1
+    assert "1 malformed CAP record" in data["message"]
+    assert "1 valid alert" in data["message"]
+
+    with db.transaction() as conn:
+        alert = conn.execute(
+            "SELECT source_uid, event_type FROM external_alerts WHERE source = 'SACHET' AND source_uid = %s",
+            (valid_uid,),
+        ).fetchone()
+        run = conn.execute(
+            "SELECT status, items_fetched, items_stored, error_message FROM ingest_runs WHERE run_id = %s",
+            (data["run_id"],),
+        ).fetchone()
+    assert alert == {"source_uid": valid_uid, "event_type": "URBAN_FLOODING"}
+    assert run["status"] == "PARTIAL"
+    assert run["items_fetched"] == run["items_stored"] == 1
+    assert run["error_message"] == data["message"]
 
 
 @pytest.mark.db
