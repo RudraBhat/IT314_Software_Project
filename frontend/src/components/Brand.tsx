@@ -189,7 +189,7 @@ export function HeaderAccount({
 }) {
   return (
     <div className="flex shrink-0 items-center gap-3">
-      <div className="hidden max-w-[220px] text-right sm:block">
+      <div className="hidden max-w-[150px] text-right xl:block">
         <p className="truncate text-sm font-semibold leading-tight text-white">{name}</p>
         {detail &&
           (typeof detail === "string" ? (
